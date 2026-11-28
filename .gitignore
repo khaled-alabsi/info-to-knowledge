@@ -49,3 +49,4 @@ tests/real_media/
 .denylist
 # archives of the working folder, which hold recordings and runs
 *.zip
+**/__pycache__/**
