@@ -37,6 +37,8 @@ from schemas import direct_draft_outline
 from services import direct_draft_batch_service
 from services import direct_draft_outline_service
 from services import document_folder_service
+from services import document_step_history_service
+from services import run_status_service
 from services import phase_file_service
 from services import run_paths_service
 from services import run_store_service
@@ -473,6 +475,37 @@ def test_the_run_header_names_the_direct_draft_workflow_and_shows_phases_5_and_6
     harness.check("phases 3 and 4 name their models and 5 and 6 say off",
                   "num_ctx" in lines[2] and "num_ctx" in lines[3] and "off" in lines[4] and "off" in lines[5],
                   "\n".join(lines))
+
+
+def test_a_fast_runs_phase_4_shows_its_picture_groups_and_the_title_call_not_the_quality_steps_defect():
+    # A Fast run's phase 4 page showed the Quality steps (executive summary draft, agenda) waiting with no call
+    # It now shows each group of pictures, then the title, summary and agenda call, done or waiting
+    ctx = _make_run(10)
+    pictures = "".join(f"{{{{frame-00{number}: Step {number}}}}}\n\n" for number in range(1, 6))
+    direct_draft_batch_service.build_draft_path(ctx.paths).write_text(
+        f"# Draft of Gateway-demo.mp4\n\n## Gateway\n\nThe gateway signs every token.\n\n{pictures}", encoding="utf-8")
+    direct_draft_outline_service.build_pictures_path(ctx.paths).parent.mkdir(parents=True, exist_ok=True)
+    direct_draft_outline_service.build_pictures_path(ctx.paths).write_text('{"finished": [1, 2]}', encoding="utf-8")
+    settings = config.settings.video.direct_draft
+    previous = settings.pictures_per_conversation
+    settings.pictures_per_conversation = 2
+    saved = dict(run_status_service.RUN_ROOTS)
+    run_status_service.RUN_ROOTS.clear()
+    run_status_service.RUN_ROOTS.update({"output": ctx.paths.output_root.parent})
+    try:
+        rows = document_step_history_service.list_document_steps(ctx.paths.output_root)
+        stages = run_status_service.describe_run_folder("output", ctx.paths.output_root.name)["document_stages"]
+    finally:
+        settings.pictures_per_conversation = previous
+        run_status_service.RUN_ROOTS.clear()
+        run_status_service.RUN_ROOTS.update(saved)
+    harness.check("the steps table lists the three picture groups and the title call, the first group done",
+                  [(row["step"], row["status"]) for row in rows]
+                  == [("pictures 1 to 2", "accepted"), ("pictures 3 to 4", "waiting"), ("pictures 5 to 5", "waiting"),
+                      ("title, summary and agenda", "waiting")], str(rows)[:400])
+    harness.check("the bar's stages are the picture cuts and the title call, never the Quality stages",
+                  [stage["name"] for stage in stages] == ["picture cuts", "title, summary and agenda"]
+                  and stages[0]["counts"] == {"accepted": 1, "waiting": 2}, str(stages))
 
 
 def test_the_submit_schema_takes_the_answer_and_refuses_an_unknown_change():

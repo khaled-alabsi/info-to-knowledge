@@ -58,6 +58,7 @@ from utils import json_store_utils
 from utils import message_content_utils
 
 __all__ = ["PHASE", "PROMPT_PHASE", "PICTURE_PROMPT_PHASE", "SUBMIT_TOOL", "FINISH_PICTURE_TOOL", "FRAME_TOOLS",
+           "STAGE_PICTURES", "STAGE_OUTLINE", "OUTLINE_STEP", "list_steps",
            "set_model_factory", "build_outline_path", "build_pictures_path", "build_tool_specs",
            "build_picture_tool_specs", "build_messages", "build_picture_messages", "build_document", "write_document"]
 
@@ -77,6 +78,10 @@ _ASK_FOR_FINISH = (f"Cut the picture with the frame tools, or call `{FINISH_PICT
 _NOTHING_SUBMITTED = "the calls ran out before {tool} was called; the draft is published as written, under the recording's name"
 # A tool answer's longest text kept in the panel's step
 _STEP_RESULT_CHARS = 2_000
+# Phase 4's two stages on the page, and the last call's step: a Fast run has none of the Quality workflow's steps
+STAGE_PICTURES = "picture cuts"
+STAGE_OUTLINE = "title, summary and agenda"
+OUTLINE_STEP = "title-summary-agenda"
 
 MODEL_FACTORY: Callable[[str], Any] = chat_model_service.get_named_model
 
@@ -96,6 +101,27 @@ def build_outline_path(paths: RunPaths) -> Path:
 
 def build_pictures_path(paths: RunPaths) -> Path:
     return paths.output_root / output_contract.WRITING_DIR_NAME / output_contract.DIRECT_DRAFT_PICTURES_FILE
+
+
+def list_steps(paths: RunPaths) -> list[dict[str, str]]:
+    """Phase 4's steps as the page counts them, `{"slug", "stage", "step", "status"}`: each group of
+    `picturesPerConversation` pictures in the draft's order ("pictures 1 to 5"), then the title, summary and agenda
+    call; `accepted` once done, else `waiting`. None before phase 3 has written the draft."""
+
+    if not direct_draft_batch_service.build_draft_path(paths).is_file():
+        return []
+    count = len(_list_picture_places(_read_sections(paths)))
+    path = build_pictures_path(paths)
+    finished = set(json_store_utils.read_json(path).get("finished") or []) if path.is_file() else set()
+    size = config.settings.video.direct_draft.pictures_per_conversation
+    steps = []
+    for first in range(1, count + 1, size):
+        last = min(first + size - 1, count)
+        steps.append({"slug": f"pictures-{first}-{last}", "stage": STAGE_PICTURES, "step": f"pictures {first} to {last}",
+                      "status": "accepted" if all(n in finished for n in range(first, last + 1)) else "waiting"})
+
+    return [*steps, {"slug": OUTLINE_STEP, "stage": STAGE_OUTLINE, "step": "title, summary and agenda",
+                     "status": "accepted" if build_outline_path(paths).is_file() else "waiting"}]
 
 
 def _build_tool_spec(name: str,

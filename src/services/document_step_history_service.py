@@ -9,10 +9,13 @@ from pathlib import Path
 from typing import Any
 
 from models import output_contract
+from models import video_workflow_vocabulary
 from models.run_paths import RunPaths
 from services import call_log_service
 from services import conversation_log_service
+from services import direct_draft_outline_service
 from services import document_file_service
+from services import video_workflow_service
 from utils import json_lines_utils
 
 __all__ = ["list_document_steps", "list_review_steps"]
@@ -94,6 +97,13 @@ def list_document_steps(folder: Path) -> list[dict[str, Any]]:
     "prompt_tokens", "output_tokens", "rejections"}`; a step not asked yet is `waiting` with no call."""
 
     paths = RunPaths(repository=folder, module=folder.name, output_root_override=folder)
+    # A Fast run's phase 4 has its own steps (the picture groups, then the title, summary and agenda), which only a
+    # draft phase 3 wrote has: its page showed the Quality steps waiting with no call
+    fast_steps = (direct_draft_outline_service.list_steps(paths)
+                  if video_workflow_service.resolve_workflow(folder) == video_workflow_vocabulary.DIRECT_DRAFT else [])
+    if fast_steps:
+        return [{**step, "calls": 0, "seconds": 0.0, "prompt_tokens": 0, "output_tokens": 0, "rejections": []}
+                for step in fast_steps]
     steps = document_file_service.list_follow_up_steps(paths)
     sums, rejections = _compute_call_totals(folder), _list_rejections(folder)
     rows = []

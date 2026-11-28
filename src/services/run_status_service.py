@@ -43,6 +43,7 @@ from services import preprocessing_call_service
 from services import performance_log_service
 from services import recording_parts_service
 from services import critique_collection_service
+from services import direct_draft_outline_service
 from services import pdf_default_mode_service
 from services import pdf_source_service
 from services import profile_version_service
@@ -297,11 +298,18 @@ def mark_step_in_work(steps: list[tuple[str, str]],
     return [(slug, "running" if index == first else status) for index, (slug, status) in enumerate(steps)]
 
 
-def _group_document_stages(steps: list[tuple[str, str]]) -> list[dict]:
+def _group_document_stages(steps: list[tuple[str, str]],
+                           fast_stages: dict[str, str] | None = None) -> list[dict]:
     """Phase 4's follow-ups in its three stages, each with its steps counted by status: the table of contents (the
     executive summary draft, the agenda, each chapter's headings), the chapters (each chapter's text, a step per part),
-    and the final summary."""
+    and the final summary. A Fast run's steps go under the stage `fast_stages` names for each, in their order."""
 
+    if fast_stages is not None:
+        grouped: dict[str, dict] = {}
+        for slug, step_status in steps:
+            counts = grouped.setdefault(fast_stages[slug], {})
+            counts[step_status] = counts.get(step_status, 0) + 1
+        return [{"name": name, "counts": counts} for name, counts in grouped.items()]
     stages = {"table of contents": {}, "chapters": {}, "final summary": {}}
     for slug, step_status in steps:
         match = document_file_service.CHAPTER_NAME_PATTERN.match(slug)
@@ -932,8 +940,13 @@ def describe_run_folder(root_name: str,
     run_dir = find_newest_run_dir(folder)
     recording_parts = _describe_recording(folder)
     running_name = output_contract.PHASE_FILES[running_number]["phase"] if running_number else ""
-    document_steps = document_file_service.list_follow_up_steps(paths)
-    is_document_total_known = document_file_service.is_agenda_known(paths)
+    # A Fast run's phase 4 cuts its pictures a group at a time, then writes the title, summary and agenda: it has
+    # none of the Quality steps, which stood "running" with no call on its page
+    fast_steps = (direct_draft_outline_service.list_steps(paths)
+                  if workflow == video_workflow_vocabulary.DIRECT_DRAFT and not is_audio and not pdf_mode else None)
+    document_steps = ([(step["slug"], step["status"]) for step in fast_steps] if fast_steps is not None
+                      else document_file_service.list_follow_up_steps(paths))
+    is_document_total_known = fast_steps is not None or document_file_service.is_agenda_known(paths)
 
     timing = describe_timing(folder, running_name if live_pids else None)
     record_video = _describe_record_video(record)
@@ -956,7 +969,8 @@ def describe_run_folder(root_name: str,
             # A step runs only while phase 4 does, and a markdown conversion writes its document with no step at all: its
             # table stood "running" through the hours of a later phase
             "document_stages": ([] if pdf_mode == output_contract.PDF_MODE_MARKDOWN_CONVERSION else _group_document_stages(
-                mark_step_in_work(document_steps, running_number == output_contract.PHASE_NUMBERS["finalize"]))),
+                mark_step_in_work(document_steps, running_number == output_contract.PHASE_NUMBERS["finalize"]),
+                {step["slug"]: step["stage"] for step in fast_steps} if fast_steps is not None else None)),
             "is_document_total_known": is_document_total_known,
             "document_file": _find_document_file(folder, paths),
             # the document as phase 4 wrote it and after each clean up or rewrite, for the Open document menu; empty
