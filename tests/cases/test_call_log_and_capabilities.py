@@ -2,14 +2,21 @@
 
 import json
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
+
+from langchain_core.messages import AIMessageChunk
+from langchain_core.messages import HumanMessage
 
 from support import harness
 from support import fake_model_server
 
 import config
+from chains import chain_runner
 from models.pipeline_errors import MissingModelCapability
 from services import call_log_service
+from services import call_record_service
 from services import model_capability_service
 
 ROWS = [
@@ -18,6 +25,35 @@ ROWS = [
     {"phase": "frames_processing", "slug": "item-001", "attempt": 1, "promptTokens": 1800, "outputTokens": 320,
      "promptDurationS": 3.0, "outputDurationS": 6.4, "durationS": 9.9, "finishReason": "length"},
 ]
+
+
+class _UntimedStreamingModel:
+    """A host like llama-server's OpenAI answer: it streams, counts tokens, and reports no times."""
+
+    def stream(self,
+               messages: list) -> Iterator[AIMessageChunk]:
+
+        yield AIMessageChunk(content="Acme")
+        yield AIMessageChunk(content="Sync", usage_metadata={"input_tokens": 1000, "output_tokens": 400,
+                                                             "total_tokens": 1400})
+
+
+def test_a_streamed_call_whose_host_reports_no_times_is_timed_from_its_first_piece_defect():
+    # The steps table's writing speed was empty for every call to a llama-server host, which reports no times; the
+    # program now times it itself: the reading up to the stream's first piece, the writing after it
+    run_dir = Path(tempfile.mkdtemp())
+    clock = iter([100.0, 102.0, 110.0])
+    saved_time = chain_runner.time
+    chain_runner.time = SimpleNamespace(time=saved_time.time, monotonic=lambda: next(clock, 110.0))
+    call_record_service.set_place(run_dir=run_dir, phase="finalize", slug="chapter-01-text")
+    try:
+        chain_runner.read_streamed_reply(model=_UntimedStreamingModel(), messages=[HumanMessage(content="Write.")])
+    finally:
+        chain_runner.time = saved_time
+        call_record_service.clear_place()
+    row = call_log_service.read_call_metrics(run_dir)[0]
+    harness.check("the reading is timed up to the first piece and the writing after it",
+                  (row["promptDurationS"], row["outputDurationS"], row["outputTokens"]) == (2.0, 8.0, 400), str(row))
 
 
 def test_metrics_rows_survive_a_line_a_kill_cut_in_half():

@@ -257,15 +257,19 @@ def drop_repeated_tail(text: str) -> str:
 def _stream_reply(model: BaseChatModel,
                   messages: list[BaseMessage],
                   live_path: Path | None,
-                  on_first_piece: Callable[[], None] | None) -> BaseMessage:
-    """The streamed reply `read_streamed_reply` describes, before it is recorded."""
+                  on_first_piece: Callable[[], None] | None,
+                  first_piece_at: list[float]) -> BaseMessage:
+    """The streamed reply `read_streamed_reply` describes, before it is recorded; the clock time of its first piece is
+    added to `first_piece_at`, so the record has it even when the stream raises after it."""
 
     reply = None
     checked_chars = checked_text_chars = 0
     for piece in model.stream(messages):
         # the host's first piece ends its reading of the prompt: a caller says from then on that the model writes
-        if reply is None and on_first_piece is not None:
-            on_first_piece()
+        if reply is None:
+            first_piece_at.append(time.monotonic())
+            if on_first_piece is not None:
+                on_first_piece()
         reply = piece if reply is None else reply + piece
         # The answer's own text loops too: a chapter wrote its draft about 70 times over, 100,675 characters in 20
         # minutes with under 2,000 of thinking, and ran to its output limit unseen (pdf-figures-05-manual)
@@ -313,17 +317,21 @@ def read_streamed_reply(model: BaseChatModel,
 
     _wait_out_pause()
     started_epoch_s, started, reply = time.time(), time.monotonic(), None
+    first_piece_at: list[float] = []
     # a call that raised is a row too, with no tokens
     try:
         reply = _stream_reply(model=model,
                               messages=messages,
                               live_path=live_path,
-                              on_first_piece=on_first_piece)
+                              on_first_piece=on_first_piece,
+                              first_piece_at=first_piece_at)
     finally:
+        first_piece_after_s = first_piece_at[0] - started if first_piece_at else None
         call_record_service.record_call(reply=reply,
                                         started_epoch_s=started_epoch_s,
                                         duration_s=time.monotonic() - started,
-                                        model=model)
+                                        model=model,
+                                        first_piece_after_s=first_piece_after_s)
 
     return reply
 

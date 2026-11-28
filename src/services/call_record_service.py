@@ -80,15 +80,21 @@ def _find_model_and_host(model: Any,
 def record_call(reply: BaseMessage | None,
                 started_epoch_s: float,
                 duration_s: float,
-                model: Any = None) -> None:
+                model: Any = None,
+                first_piece_after_s: float | None = None) -> None:
     """One row for one call that returned `reply` after `duration_s`, in the run the place names: its phase, step and
     attempt, the model that answered and its machine's address, its tokens and times as the host reported them, and how
-    it ended (a thinking stopped as a loop is named so). Nothing when no place is set."""
+    it ended (a thinking stopped as a loop is named so). Nothing when no place is set. A host that reports no times
+    (llama-server's OpenAI answer) gets them from a streamed call's first piece, `first_piece_after_s` after the start:
+    the reading before it, the writing after it, so the page's writing speed is never empty for it."""
 
     place = _PLACE.get()
     if place is None:
         return
-    usage = chain_response_utils.read_token_usage(reply) if reply is not None else {}
+    usage = dict(chain_response_utils.read_token_usage(reply)) if reply is not None else {}
+    if first_piece_after_s is not None and usage.get("output_duration_s") is None:
+        usage["prompt_duration_s"] = round(first_piece_after_s, 3)
+        usage["output_duration_s"] = round(max(duration_s - first_piece_after_s, 0.0), 3) or None
     row = {key: place[key] for key in ("phase", "slug", "attempt", "windowTokens") if place.get(key) is not None}
     row.update(_find_model_and_host(model=model,
                                     reply=reply))
