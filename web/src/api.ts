@@ -1117,8 +1117,8 @@ export function formatTime(seconds: number): string {
 export interface ArtifactGroup {
   key: string;
   title: string;
-  // "text": a PDF's phase 1 text, its paragraphs searchable; "workers": each worker's turns, built by the page
-  kind: "markdown" | "images" | "audio" | "text" | "workers";
+  // "text": a PDF's phase 1 text, its paragraphs searchable
+  kind: "markdown" | "images" | "audio" | "text";
   items: ArtifactFile[];
 }
 

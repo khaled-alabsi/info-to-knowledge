@@ -14,7 +14,7 @@ export interface WorkerSession {
   isRunning: boolean;
 }
 
-// The Artifacts tab's Worker turns (the owner: "the drop down should select the session for each worker that already run
+// The run's Worker turns tab (the owner: "the drop down should select the session for each worker that already run
 // or curently running, the defulty the currently running"): one session chosen in the list, its turns and tool calls
 // shown as the worker's live panel shows them, read again while it runs. `chosenKey` opens a session another card named
 export default function WorkerSessions({ sessions, chosenKey = "" }: { sessions: WorkerSession[]; chosenKey?: string }) {

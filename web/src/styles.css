@@ -655,6 +655,14 @@ button.pill.link:hover { filter: brightness(0.95); text-decoration: underline; }
 .view-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
 .view-tabs button { font: inherit; font-weight: 500; color: var(--muted); background: none; border: none; border-bottom: 2px solid transparent; padding: 8px 12px; cursor: pointer; }
 .view-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+/* a tab's name stays on one line (the owner, of "Worker turns" broken in two on a phone: "look ugly"); a narrow screen
+   gives the tabs less room around their names, and the row scrolls sideways before any name breaks */
+.view-tabs { overflow-x: auto; scrollbar-width: none; }
+.view-tabs button { white-space: nowrap; flex: 0 0 auto; }
+@media (max-width: 520px) {
+  .view-tabs { gap: 0; }
+  .view-tabs button { padding: 8px 7px; }
+}
 
 .stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
 .step { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }

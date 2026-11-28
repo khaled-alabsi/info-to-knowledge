@@ -8,13 +8,9 @@ import Icon from "./Icon";
 import MarkdownView from "./MarkdownView";
 import TranscriptView from "./TranscriptView";
 import Spinner from "./Spinner";
-import WorkerSessions from "./WorkerSessions";
-import type { WorkerSession } from "./WorkerSessions";
 
-// The group of each worker's turns: the server's group of the parts' thinking files is shown as it, under this key
-const WORKERS_KEY = "thinking";
-// A part's thinking file, which a part's row asks to open: opened as that part's session
-const PART_THINKING = /(?:^|\/)thinking\/part-(\d+)\.md$/;
+// The server's group of the parts' thinking files, shown in the Worker turns tab instead
+const THINKING_KEY = "thinking";
 
 const FRAMES_PER_PAGE = 60;
 // The layer that dropped a frame, as phase 2 and the Frames bar record it (`droppedBy`)
@@ -67,24 +63,15 @@ export function describeFileOption(item: ArtifactFile): string {
   return `${item.label.charAt(0).toUpperCase()}${item.label.slice(1)} · ${item.path}`;
 }
 
-// The server's groups with its thinking files replaced by Worker turns, the page's own group of every worker's session;
-// left out while no worker ran
-function buildShownGroups(serverGroups: ArtifactGroup[] | null, sessions: WorkerSession[]): ArtifactGroup[] | null {
-  if (!serverGroups) return null;
-  const others = serverGroups.filter((candidate) => candidate.key !== WORKERS_KEY);
-  if (!sessions.length) return others;
-  const at = serverGroups.findIndex((candidate) => candidate.key === WORKERS_KEY);
-  const workers: ArtifactGroup = { key: WORKERS_KEY, title: "Worker turns", kind: "workers", items: [] };
-  const place = at >= 0 ? at : Math.min(1, others.length);
-
-  return [...others.slice(0, place), workers, ...others.slice(place)];
+// The server's groups without its thinking files: the workers' turns are the run's own Worker turns tab (the owner:
+// "worker turn should have own tab, and not inside the artifacts")
+function buildShownGroups(serverGroups: ArtifactGroup[] | null): ArtifactGroup[] | null {
+  return serverGroups ? serverGroups.filter((candidate) => candidate.key !== THINKING_KEY) : null;
 }
 
 export default function ArtifactsView({ runBase, isLive, hasRecording, isAudio = false, onPlayFrom, openPath, onOpened,
-  readPath = "", onRead, linkFolders = {}, canChat = false, workerSessions = [] }: {
+  readPath = "", onRead, linkFolders = {}, canChat = false }: {
   runBase: string;
-  // every worker that ran or runs, a phase's or a phase 7 part's, for the Worker turns group
-  workerSessions?: WorkerSession[];
   isLive: boolean;
   // the run has a final document and no run writes it, so the chat on it is offered
   canChat?: boolean;
@@ -102,8 +89,6 @@ export default function ArtifactsView({ runBase, isLive, hasRecording, isAudio =
   linkFolders?: Record<string, string>;
 }) {
   const [serverGroups, setGroups] = useState<ArtifactGroup[] | null>(null);
-  // the session a part's row asked to open in Worker turns
-  const [chosenSession, setChosenSession] = useState("");
   const [groupKey, setGroupKey] = usePersistentState("artifactGroup", "");
   const [filePath, setFilePath] = usePersistentState("artifactFile", "");
   const [frameIndex, setFrameIndex] = useState<number | null>(null);
@@ -139,9 +124,7 @@ export default function ArtifactsView({ runBase, isLive, hasRecording, isAudio =
 
   useEffect(reload, [reload]);
 
-  // Worker turns stands where the server's thinking files stood, or after the first group, while any worker ran (the
-  // owner: "i want this to be renamed to worker turns")
-  const groups = buildShownGroups(serverGroups, workerSessions);
+  const groups = buildShownGroups(serverGroups);
 
   useEffect(() => {
     if (!isLive) return;
@@ -152,12 +135,8 @@ export default function ArtifactsView({ runBase, isLive, hasRecording, isAudio =
   // A file another card asked for, shown as soon as the groups are loaded: the group that holds it, then the file.
   useEffect(() => {
     if (!openPath || !groups) return;
-    const part = PART_THINKING.exec(openPath);
     const holding = groups.find((candidate) => candidate.items.some((item) => item.path === openPath));
-    if (part) {
-      setGroupKey(WORKERS_KEY);
-      setChosenSession(`part-${Number(part[1])}`);
-    } else if (holding) {
+    if (holding) {
       setGroupKey(holding.key);
       setFilePath(openPath);
     }
@@ -311,7 +290,7 @@ export default function ArtifactsView({ runBase, isLive, hasRecording, isAudio =
                 setSelected(new Set());
                 showNote("");
               }}>
-              {candidate.title} <small>{candidate.kind === "workers" ? workerSessions.length : candidate.items.length}</small>
+              {candidate.title} <small>{candidate.items.length}</small>
             </button>
           ))}
         </div>
@@ -456,7 +435,6 @@ export default function ArtifactsView({ runBase, isLive, hasRecording, isAudio =
         </>
       )}
 
-      {group?.kind === "workers" && <WorkerSessions sessions={workerSessions} chosenKey={chosenSession} />}
       {group?.kind === "audio" && <AudioWithTranscript runBase={runBase} items={group.items} />}
       {group?.kind === "text" && <TranscriptView runBase={runBase} isPdf playingS={0} onPlayFrom={() => {}} />}
 

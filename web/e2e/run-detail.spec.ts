@@ -267,12 +267,14 @@ for (const size of SCREEN_WIDTHS) {
 }
 
 for (const size of SCREEN_WIDTHS) {
-  test(`the Artifacts tab's Worker turns opens the running worker's turns and lists every session, on a ${size.width} px screen`, async ({ page, api }) => {
+  test(`the Worker turns tab opens the running worker's turns and lists every session, on a ${size.width} px screen`, async ({ page, api }) => {
     // The owner: "renamed to worker turns", "the drop down should select the session for each worker that already run or
-    // curently running, the defulty the currently running", "view turns and tool call just like the layover"
+    // curently running, the defulty the currently running", "view turns and tool call just like the layover", and
+    // "worker turn should have own tab, and not inside the artifacts"
     await page.setViewportSize(size);
     const base = RUN_DETAILS["gateway-review"];
-    const detail = { ...base, pdf_mode: "markdown-conversion" as const, document_pass: "knowledge",
+    // a video run with its recording, so all four tabs share the row, the longest names a run shows
+    const detail = { ...base, has_recording: true, document_pass: "knowledge",
       phases: [...base.phases.map((phase) => ({ ...phase, status: "complete", has_worker: phase.number === 4 })),
         { number: 7, name: "document_reshaping", status: "running", title: "LLM knowledge reshaping" }],
       document_pass_parts: [
@@ -296,11 +298,22 @@ for (const size of SCREEN_WIDTHS) {
     api.answer("GET /runs/output/gateway-review/phases/4/worker", { json: { thinking: "", steps: [], turns: [
       turn("Phase 4 plans its chapters.", "read_notes", "chapter 1 read whole")] } });
     await openDoneRun(page);
+    // the Artifacts tab no longer lists the workers' turns among its groups
     await page.getByRole("tab", { name: "Artifacts" }).click();
     const chips = page.locator(".chips");
-    await expect(chips.getByRole("tab", { name: /Worker turns\s*3/ })).toBeVisible();
-    await expect(chips.getByRole("tab", { name: /Worker thinking/ })).toHaveCount(0);
-    await chips.getByRole("tab", { name: /Worker turns/ }).click();
+    await expect(chips.getByRole("tab", { name: /Document/ })).toBeVisible();
+    await expect(chips.getByRole("tab", { name: /Worker turns|Worker thinking/ })).toHaveCount(0);
+    const tabs = page.locator(".view-tabs");
+    await expectInsideScreen(page, tabs);
+    // every tab's name on one line, and the whole row seen without scrolling it
+    for (const name of ["Progress", "Artifacts", "Worker turns", "Recording"]) {
+      const tab = tabs.getByRole("tab", { name });
+      const box = await tab.boundingBox();
+      const lineHeight = await tab.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
+      expect(box!.height).toBeLessThan(lineHeight * 2);
+      await expectInsideScreen(page, tab);
+    }
+    await tabs.getByRole("tab", { name: "Worker turns" }).click();
     const sessions = page.getByRole("combobox", { name: "worker session" });
     // every worker that ran or runs, a waiting part left out, the running one chosen first
     await expect(sessions.locator("option")).toHaveText([/Phase 4/, "Phase 7 · part 11", "Phase 7 · part 12 · running"]);

@@ -29,6 +29,7 @@ import { nameSpeedPreset } from "../speed";
 import { chooseProgress, describeUnit, listStages } from "./runProgress";
 import PassPartsTable from "./PassPartsTable";
 import WorkerLive from "./WorkerLive";
+import WorkerSessions from "./WorkerSessions";
 import type { WorkerSession } from "./WorkerSessions";
 import { RunTags } from "./RunTags";
 import StageTable from "./StageTable";
@@ -93,7 +94,11 @@ interface RunUpdate {
   offset: number;
 }
 
-const VIEWS = ["progress", "artifacts", "recording"] as const;
+// Worker turns is a tab of its own beside Artifacts (the owner: "worker turn should have own tab, and not inside the
+// artifacts")
+const VIEWS = ["progress", "artifacts", "workers", "recording"] as const;
+// A part's thinking file, which a part's row asks to open: opened as that part's session in Worker turns
+const PART_THINKING = /(?:^|\/)thinking\/part-(\d+)\.md$/;
 type View = (typeof VIEWS)[number];
 
 // A recording action (move either way, delete, upload) is shown working from the click until the page sees its result
@@ -184,6 +189,8 @@ export default function RunDetail({
   const resumeOn = resumeSet ?? ownSet;
   // A file a card asked to be read, handed to the artifacts view once, so a notice opens what it is about.
   const [openPath, setOpenPath] = useState("");
+  // the worker session a part's row asked to open in the Worker turns tab
+  const [chosenSession, setChosenSession] = useState("");
   const [livePhase, setLivePhase] = useState<number | null>(null);
   // a fast run's phase 3 session opened from its row of the Frames table
   const [fastSession, setFastSession] = useState("");
@@ -483,6 +490,12 @@ export default function RunDetail({
   );
   // a card's file, read in the Artifacts tab
   const openArtifact = (path: string) => {
+    const part = PART_THINKING.exec(path);
+    if (part) {
+      setChosenSession(`part-${Number(part[1])}`);
+      setView("workers");
+      return;
+    }
     setOpenPath(path);
     setView("artifacts");
   };
@@ -619,7 +632,7 @@ export default function RunDetail({
   const publishedFolder = documentFile ? documentFile.slice(0, documentFile.lastIndexOf("/") + 1) : "";
   // a part's document too, opened from phase 7's table of parts: the last part's is no version of the menu
   // every worker that ran or runs, in phase order: a phase's worker as its card's eye button opens it, then each phase 7
-  // part that started, for the Artifacts tab's Worker turns
+  // part that started, for the Worker turns tab
   const phaseSessions: WorkerSession[] = phaseRows
     .filter((phase) => phase.number !== 7 && phase.has_worker && hasPhaseRun(phase))
     .map((phase) => ({ key: `phase-${phase.number}`, label: `Phase ${phase.number} · ${phase.title || phase.name}`,
@@ -1080,6 +1093,10 @@ export default function RunDetail({
           onClick={() => setView("progress")}>Progress</button>
         <button role="tab" aria-selected={view === "artifacts"} className={view === "artifacts" ? "on" : ""}
           onClick={() => setView("artifacts")}>Artifacts</button>
+        {workerSessions.length > 0 && (
+          <button role="tab" aria-selected={view === "workers"} className={view === "workers" ? "on" : ""}
+            onClick={() => setView("workers")}>Worker turns</button>
+        )}
         {detail?.has_recording && (
           <button role="tab" aria-selected={view === "recording"} className={view === "recording" ? "on" : ""}
             onClick={() => setView("recording")}>{isPdf ? "PDF" : "Recording"}</button>
@@ -1089,13 +1106,14 @@ export default function RunDetail({
       {view === "artifacts" && (
         <ArtifactsView key={(summary.tags ?? []).join(",")} runBase={base} isLive={isLive} hasRecording={Boolean(detail?.has_recording)} isAudio={summary.is_audio}
           openPath={openPath} onOpened={() => setOpenPath("")}
-          readPath={readPath} onRead={() => setReadPath("")} linkFolders={versionLinkFolders} workerSessions={workerSessions}
+          readPath={readPath} onRead={() => setReadPath("")} linkFolders={versionLinkFolders}
           canChat={Boolean(summary.has_document) && !isLive}
           onPlayFrom={(seconds) => {
             setView("recording");
             setSeekTo(seconds);
           }} />
       )}
+      {view === "workers" && <WorkerSessions sessions={workerSessions} chosenKey={chosenSession} />}
       {view === "recording" && detail?.has_recording && (
         <RecordingView runBase={base} name={video.split("/").pop() ?? "recording"}
           parts={detail.recording_parts} isAudio={summary.is_audio} batches={detail.batches ?? []} onPlayFrom={setSeekTo}
