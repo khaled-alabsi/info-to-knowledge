@@ -495,7 +495,8 @@ def _run_cut(context: IllustrationContext,
 
     # STEP 4: the piece, from the recording at full resolution
     item = context.frames[action.frame]
-    whole_frame_reason = _explain_whole_frame_cut(item, rect, look["width"], look["height"])
+    whole_frame_reason = ("" if context.is_whole_frame_cut_allowed
+                          else _explain_whole_frame_cut(item, rect, look["width"], look["height"]))
     if whole_frame_reason:
         # Handed back with no cut made and what to cut instead, as a cut before a look is: refused, it stopped the run under
         # failOnFrameCutFail though the tool worked and said what to do

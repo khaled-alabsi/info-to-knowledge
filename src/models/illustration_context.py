@@ -18,3 +18,6 @@ class IllustrationContext:
     frames: dict[str, dict]                         # slug -> the frame's item in 02_frames.json
     min_cut_pixels: int                             # a shorter cut side than this comes back with a warning
     chapter: str                                    # the chapter this conversation is about
+    # A Fast run's program places each picture as its frame's whole screen area, with no model to name the part: the
+    # cut of almost the whole frame, refused to a worker, is the one it makes
+    is_whole_frame_cut_allowed: bool = False

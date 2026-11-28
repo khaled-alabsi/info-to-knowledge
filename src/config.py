@@ -88,7 +88,9 @@ DEFAULT_SPEED_PRESETS: dict[str, dict[str, bool | int | str]] = {
                  "framesProcessing.repairCalls": 0,
                  "framesProcessing.singleFrameAttempts": 0, "budgets.askWhyAfterRejection": False, "review.isOn": False,
                  "critiqueCollection.isOn": False},
-    "fast": {"video.workflow": "direct-draft", "framesProcessing.framesPerCall": 8,
+    # 12 frames a call: each call of 8 to 12 frames took about 7 minutes on a 4 GB card, so fewer, larger calls send the
+    # instruction and the draft's state fewer times
+    "fast": {"video.workflow": "direct-draft", "framesProcessing.framesPerCall": 12,
              "framesProcessing.isCritiqueOn": False, "framesProcessing.isCritiqueRepairOn": False,
              "framesProcessing.isOpenQuestionsOn": False, "framesProcessing.repairCalls": 0,
              "framesProcessing.singleFrameAttempts": 0,
@@ -560,7 +562,7 @@ class FastProcessingSettings(_OverlaySettings):
 class DirectDraftSettings(_OverlaySettings):
     """The direct-draft video workflow, the Fast speed's: the models are the quality workflow's (phase 3's writes each
     batch of frames into the draft, phase 4's titles and summarises it), and a batch holds
-    `framesProcessing.framesPerCall` frames (the Fast speed sets 8), so only what differs is set here."""
+    `framesProcessing.framesPerCall` frames (the Fast speed sets 12), so only what differs is set here."""
 
     # The width each frame is sent at
     frame_width: int = Field(default=1280, ge=320)
@@ -569,6 +571,13 @@ class DirectDraftSettings(_OverlaySettings):
     last_section_chars: int = Field(default=6000, ge=500)
     # The most characters of a section's start phase 4's call reads, beside the section's heading
     first_line_chars: int = Field(default=240, ge=40)
+    # Whether the program places each of the draft's pictures as its frame's whole screen area (phase 2's crop), with no
+    # model call; off, phase 4's model cuts the part each picture names, a few pictures to a conversation. On is faster:
+    # the picture conversations were most of phase 4's time
+    is_picture_cut_by_program: bool = True
+    # Whether phase 4's model thinks before it answers: a 4 GB card's first answer thought for over an hour, and cutting a
+    # picture or writing a title, summary and agenda needs little reasoning
+    is_thinking_on: bool = False
     # How many of the draft's pictures phase 4 hands one conversation, in the draft's order, each shown with its frame:
     # all 39 of a draft in one conversation thought for over an hour before its first tool call, and one a conversation
     # sends the instruction again for every picture

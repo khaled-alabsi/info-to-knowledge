@@ -174,12 +174,19 @@ def _run_phase_3(ctx: SimpleNamespace,
 
 
 def _run_phase_4(ctx: SimpleNamespace,
-                 model: _ScriptedModel) -> dict:
+                 model: _ScriptedModel,
+                 is_picture_cut_by_program: bool = False) -> dict:
+    """Phase 4 on `model`; the pictures cut by the model unless `is_picture_cut_by_program`."""
+
+    settings = config.settings.video.direct_draft
+    previous_cut = settings.is_picture_cut_by_program
+    settings.is_picture_cut_by_program = is_picture_cut_by_program
     previous = direct_draft_outline_service.set_model_factory(lambda name: model)
     try:
         return write_document_node.write_document_node({}, {"configurable": {"ctx": ctx}})
     finally:
         direct_draft_outline_service.set_model_factory(previous)
+        settings.is_picture_cut_by_program = previous_cut
 
 
 def _count_images(message: HumanMessage) -> int:
@@ -525,4 +532,25 @@ def test_the_submit_schema_takes_the_answer_and_refuses_an_unknown_change():
 def test_the_fast_speed_preset_points_at_the_direct_draft_workflow_with_eight_frames_a_call():
     fast = config.DEFAULT_SPEED_PRESETS["fast"]
     harness.check("the Fast preset's workflow is direct-draft", fast["video.workflow"] == "direct-draft", str(fast)[:300])
-    harness.check("the Fast preset takes 8 frames a call", fast["framesProcessing.framesPerCall"] == 8, str(fast)[:300])
+    harness.check("the Fast preset takes 12 frames a call", fast["framesProcessing.framesPerCall"] == 12, str(fast)[:300])
+
+
+def test_by_default_the_program_places_each_picture_and_only_the_title_call_reaches_the_model_without_thinking_defect():
+    # A Fast run's phase 4 spent most of its time on picture conversations, and a 4 GB card's first answer thought an hour
+    # The program now places each picture as its frame's screen area, and the one call left asks the model to think nothing
+    ctx = _make_run(10)
+    direct_draft_batch_service.build_draft_path(ctx.paths).write_text(_DRAFT, encoding="utf-8")
+    submit = {"title": "Gateway", "summary": ["The gateway signs every token."], "agenda": [], "changes": []}
+    model = _ScriptedModel([_call("submit_outline", submit, 1)])
+    update = _run_phase_4(ctx, model, is_picture_cut_by_program=True)
+    document = ctx.paths.summary.read_text(encoding="utf-8")
+    harness.check("one model call, the submit, and the phase completes",
+                  update == {"phases": {"finalize": "complete"}} and len(model.calls) == 1
+                  and model.tool_sets == [["submit_outline"]], str(model.tool_sets))
+    harness.check("the call asks the model to think nothing", model.bound.get("reasoning_effort") == "none",
+                  str(model.bound))
+    harness.check("both pictures are placed as figures, no picture line left",
+                  document.count("![") == 2 and "{{" not in document, document[:600])
+    harness.check("the console says the program placed the pictures and the thinking is off",
+                  any("the program places each picture" in line and "thinking off" in line for line in ctx.lines),
+                  "\n".join(ctx.lines))

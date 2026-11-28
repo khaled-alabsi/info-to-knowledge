@@ -47,3 +47,23 @@ def test_a_draft_of_39_pictures_is_finished_a_few_pictures_a_conversation_defect
                   str(model.tool_sets))
     harness.check("the document is published under the submitted title",
                   ctx.paths.summary.read_text(encoding="utf-8").startswith("# Gateway walkthrough\n"))
+
+
+def test_a_draft_of_39_pictures_is_finished_in_one_model_call_when_the_program_places_the_pictures_defect():
+    # Even 5 pictures to a conversation kept the gpu-box's model busy for over 30 minutes on the first group
+    # The program now cuts each picture as its frame's screen area from the real video; only the title call is the model's
+    ctx = draft_cases._make_run(10)
+    chapters = [f"## Topic {chapter + 1}\n\nWhat the team showed in part {chapter + 1}.\n\n"
+                + "".join(f"{{{{frame-00{(chapter * 3 + step) % 10}: Screen {chapter * 3 + step + 1}}}}}\n\n"
+                          for step in range(3)) for chapter in range(13)]
+    direct_draft_batch_service.build_draft_path(ctx.paths).write_text(
+        "# Draft of Gateway-demo.mp4\n\n" + "".join(chapters), encoding="utf-8")
+    submit = {"title": "Gateway walkthrough", "summary": ["The team walked through the gateway."], "agenda": [],
+              "changes": []}
+    model = draft_cases._ScriptedModel([draft_cases._call("submit_outline", submit, 1)])
+    update = draft_cases._run_phase_4(ctx, model, is_picture_cut_by_program=True)
+    document = ctx.paths.summary.read_text(encoding="utf-8")
+    harness.check("one model call for the whole phase, and it completes",
+                  update == {"phases": {"finalize": "complete"}} and len(model.calls) == 1, str(update))
+    harness.check("each of the 10 frames the 39 picture lines name is placed once, and no picture line is left",
+                  document.count("![") == 10 and "{{" not in document, str(document.count("![")))

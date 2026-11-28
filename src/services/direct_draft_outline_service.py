@@ -211,7 +211,8 @@ def _build_context(ctx: RunContext) -> IllustrationContext:
 
     return IllustrationContext(paths=ctx.paths, video_path=ctx.paths.repository / ctx.paths.module,
                                frames={item["slug"]: item for item in frames_file.get("items", [])},
-                               min_cut_pixels=config.settings.document.min_cut_pixels, chapter="")
+                               min_cut_pixels=config.settings.document.min_cut_pixels, chapter="",
+                               is_whole_frame_cut_allowed=config.settings.video.direct_draft.is_picture_cut_by_program)
 
 
 def _run_tool_call(tool_call: dict,
@@ -287,6 +288,30 @@ def _list_picture_places(sections: list[DraftSectionSpec]) -> list[tuple[DraftSe
     return [(section, picture) for section in sections for picture in draft_structure_utils.list_pictures(section)]
 
 
+def _bind_thinking(model: Any) -> Any:
+    """`model` asked to think nothing unless `video.directDraft.isThinkingOn` says it may."""
+
+    return model if config.settings.video.direct_draft.is_thinking_on else chat_model_service.bind_no_thinking(model)
+
+
+def _run_whole_frame_cuts(context: IllustrationContext,
+                      store: dict[str, Any],
+                      pictures: list[tuple[str, str]]) -> dict:
+    """Each picture cut by the program as its frame's whole screen area, from the look just made, with no model call;
+    a cut the frame tool refuses (an empty frame) leaves that picture out. The finish's arguments: the refused ones."""
+
+    illustration_action_service.mark_looks_seen(store)
+    left_out = []
+    for slug, _ in pictures:
+        look = store["looks"][slug]
+        cut = illustration_action_service.run_action(context, store, "cut", {
+            "frame": slug, "rect": [0, 0, int(look["width"]), int(look["height"])], "margin": 0})
+        if cut.is_refused or not cut.text.startswith("cut-"):
+            left_out.append(f"{slug}: {cut.text[:120]}")
+
+    return {"reason": "; ".join(left_out)}
+
+
 def _run_picture_conversations(ctx: RunContext,
                   recording: str,
                   context: IllustrationContext,
@@ -299,8 +324,9 @@ def _run_picture_conversations(ctx: RunContext,
     places = _list_picture_places(_read_sections(ctx.paths))
     path = build_pictures_path(ctx.paths)
     finished = set(json_store_utils.read_json(path).get("finished") or []) if path.is_file() else set()
-    model = MODEL_FACTORY(model_name).bind_tools(build_picture_tool_specs())
     settings = config.settings.video.direct_draft
+    model = (None if settings.is_picture_cut_by_program
+             else _bind_thinking(MODEL_FACTORY(model_name).bind_tools(build_picture_tool_specs())))
     waiting = [number for number in range(1, len(places) + 1) if number not in finished]
     size = settings.pictures_per_conversation
     for numbers in [waiting[start:start + size] for start in range(0, len(waiting), size)]:
@@ -310,10 +336,12 @@ def _run_picture_conversations(ctx: RunContext,
             section, picture = places[number - 1]
             look = illustration_action_service.run_action(context, store, "look", {"frame": picture[0]})
             (refused if look.is_refused else group).append((section, picture, look))
-        document_file_service.write_image_store(context.paths, store)
         started = time.monotonic()
         ended = None
-        if group:
+        if settings.is_picture_cut_by_program:
+            ended = _run_whole_frame_cuts(context, store, [picture for _, picture, _ in group])
+        document_file_service.write_image_store(context.paths, store)
+        if group and not settings.is_picture_cut_by_program:
             messages = build_picture_messages(ctx.paths, recording, group)
             ended = _run_conversation(ctx, context, store, model, messages, (*FRAME_TOOLS, FINISH_PICTURE_TOOL),
                                       settings.picture_calls, _ASK_FOR_FINISH)
@@ -449,13 +477,15 @@ def _request_outline(ctx: RunContext,
     if not build_pictures_path(ctx.paths).is_file():
         fast_turn_service.start_turns(ctx.paths.output_root, output_contract.FAST_DOCUMENT_SLUG)
     context = _build_context(ctx)
-    ctx.log.info(f"phase 4: a direct-draft run; {model_name} cuts the draft's pictures "
-                 f"{config.settings.video.direct_draft.pictures_per_conversation} to a conversation, then submits the "
-                 f"title, the summary and the agenda from the draft's outline")
+    settings = config.settings.video.direct_draft
+    cutter = ("the program places each picture as its frame's screen area" if settings.is_picture_cut_by_program
+              else f"{model_name} cuts the draft's pictures {settings.pictures_per_conversation} to a conversation")
+    ctx.log.info(f"phase 4: a direct-draft run; {cutter}, then {model_name} submits the title, the summary and the "
+                 f"agenda from the draft's outline, thinking {'on' if settings.is_thinking_on else 'off'}")
     _run_picture_conversations(ctx, recording, context, store, model_name)
 
     # STEP 2: the last call, with the submit tool alone, and its record on disk
-    model = MODEL_FACTORY(model_name).bind_tools(build_tool_specs())
+    model = _bind_thinking(MODEL_FACTORY(model_name).bind_tools(build_tool_specs()))
     messages = build_messages(ctx.paths, recording)
     system_text, human_text = chain_response_utils.render_prompt_as_text(messages)
     illustration_action_service.clear_last_call(store)

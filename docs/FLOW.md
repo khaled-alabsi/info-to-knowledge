@@ -275,9 +275,12 @@ PHASE 3  frames_processing, for a direct-draft video run (the Fast speed)
     It is refreshed after 50 minutes.        a batch that opens with no heading continues the last section
 
 PHASE 4  finalize, for a direct-draft video run
-  actors   program = write_document_node + direct_draft_outline_service, model = phase 4's (`document`): ONE short
-           conversation per group of video.directDraft.picturesPerConversation pictures, in the draft's order (at most
-           video.directDraft.pictureCalls calls each), then ONE last call (at most video.directDraft.outlineCalls calls)
+  actors   program = write_document_node + direct_draft_outline_service, model = phase 4's (`document`), thinking as
+           video.directDraft.isThinkingOn says (off by default). With video.directDraft.isPictureCutByProgram (on by
+           default) the program cuts each picture as its frame's whole screen area, from the look's grid, and no
+           picture conversation runs. Off: ONE short conversation per group of
+           video.directDraft.picturesPerConversation pictures, in the draft's order (at most
+           video.directDraft.pictureCalls calls each). Then ONE last call (at most video.directDraft.outlineCalls calls)
   program  reads    03_draft.md, run-tags.json, 02_frames.json; frames/*.jpg and the video, for the frame tools
   program  sends    per group: the instruction (video/direct_draft_picture.md), the recording's name, the tags, and for
                     each picture the section it stands in (heading and first line), its picture line, and its frame as
