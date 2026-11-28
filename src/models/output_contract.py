@@ -190,6 +190,9 @@ DRAFT_FILE = "03_draft.md"
 # `04_writing/`: a resume builds the document from it and asks nothing again (`services/direct_draft_outline_service.py`).
 # The call's slug and turns are the fast-processing document call's (`FAST_DOCUMENT_SLUG`), so the page's panel shows them
 DIRECT_DRAFT_OUTLINE_FILE = "direct-draft-outline.json"
+# The pictures of the draft phase 4 of a direct-draft run has finished, by their place in the draft, so a resume goes on
+# with the next one
+DIRECT_DRAFT_PICTURES_FILE = "direct-draft-pictures.json"
 # Phase 3's folder for an audio recording whose ingesting profile declares preparation steps: one markdown file per
 # call, `<step>.md` for a step over the whole speech and `<step>/NN.md` for each item of an earlier step
 # (`services/prepared_file_service.py`)

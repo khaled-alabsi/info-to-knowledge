@@ -48,7 +48,8 @@ STEP_TITLES = {
     "parts": "Agenda", "draft_headings": "Draft headings", "table_of_contents": "Table of contents",
     "section": "Chapter text", "summary": "Final title, summary and agenda", "contents": "Title", "outline": "Outline",
     "fast_document": "Document", "direct_draft_batch": "Draft batch",
-    "direct_draft_outline": "Draft title, summary and pictures", "review": "Review", "critique_collection": "Critique collection",
+    "direct_draft_outline": "Draft title, summary and pictures (older runs)", "direct_draft_picture": "Draft picture",
+    "direct_draft_finish": "Draft title, summary and agenda", "review": "Review", "critique_collection": "Critique collection",
     "document_cleanup": "Clean up or rewrite", "document_knowledge": "Knowledge", "document_chat": "Chat on the document",
 }
 _VIDEO_QUALITY = {VIDEO: (video_workflow_vocabulary.QUALITY,)}
@@ -72,6 +73,8 @@ STEP_SENDERS = {
     "fast_document": {VIDEO: (video_workflow_vocabulary.FAST_PROCESSING,)},
     "direct_draft_batch": {VIDEO: (video_workflow_vocabulary.DIRECT_DRAFT,)},
     "direct_draft_outline": {VIDEO: (video_workflow_vocabulary.DIRECT_DRAFT,)},
+    "direct_draft_picture": {VIDEO: (video_workflow_vocabulary.DIRECT_DRAFT,)},
+    "direct_draft_finish": {VIDEO: (video_workflow_vocabulary.DIRECT_DRAFT,)},
     "review": {**_VIDEO_QUALITY, PDF: (output_contract.PDF_MODE_PAGES,)},
     "critique_collection": {**_VIDEO_QUALITY, PDF: (output_contract.PDF_MODE_PAGES,)},
     "document_cleanup": {workflow: tuple(variants) for workflow, variants in WORKFLOW_VARIANTS.items()},

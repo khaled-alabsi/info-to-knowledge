@@ -569,9 +569,12 @@ class DirectDraftSettings(_OverlaySettings):
     last_section_chars: int = Field(default=6000, ge=500)
     # The most characters of a section's start phase 4's call reads, beside the section's heading
     first_line_chars: int = Field(default=240, ge=40)
-    # The most calls phase 4's one conversation may make: each look, cut, mark and mask of a picture is a call, then the
-    # submit; the conversation ends at the submit, or with the draft as written when the calls run out
-    outline_calls: int = Field(default=60, ge=2)
+    # The most calls phase 4 makes for one picture of the draft, in that picture's own short conversation: each cut, mark,
+    # mask and look is a call, then the finish; a picture whose calls run out keeps the cut it has, or is left out
+    picture_calls: int = Field(default=8, ge=2)
+    # The most calls phase 4's last call may make to submit the title, the summary, the agenda and the heading changes;
+    # with no submit, the draft is published as written under the recording's name
+    outline_calls: int = Field(default=4, ge=1)
 
 
 class VideoSettings(_OverlaySettings):

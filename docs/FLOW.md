@@ -275,14 +275,21 @@ PHASE 3  frames_processing, for a direct-draft video run (the Fast speed)
     It is refreshed after 50 minutes.        a batch that opens with no heading continues the last section
 
 PHASE 4  finalize, for a direct-draft video run
-  actors   program = write_document_node + direct_draft_outline_service, model = phase 4's (`document`), ONE
-           conversation of at most video.directDraft.outlineCalls calls
+  actors   program = write_document_node + direct_draft_outline_service, model = phase 4's (`document`): ONE short
+           conversation per picture the draft places (at most video.directDraft.pictureCalls calls each), then ONE
+           last call (at most video.directDraft.outlineCalls calls)
   program  reads    03_draft.md, run-tags.json, 02_frames.json; frames/*.jpg and the video, for the frame tools
-  program  sends    the instruction (video/direct_draft_outline.md), the recording's name, the tags and the draft's
-                    outline: each section's number, heading, its first line (at most video.directDraft.firstLineChars
-                    characters) and the pictures it places; never the sections' text
-  model    calls    look, cut, mark, mask, undo_cut (the Quality frame tools, same code) on the frames the pictures
-                    name, then submit_outline(title, summary, agenda, changes) once; changes are rename, merge a
+  program  sends    per picture: the instruction (video/direct_draft_picture.md), the recording's name, the tags, the
+                    section the picture stands in (heading and first line), its picture line, and its frame as a look
+                    shows it (grid, boxes, image); never another picture
+  model    calls    per picture: cut, mark, mask, undo_cut, look (the Quality frame tools, same code), then
+                    finish_picture once
+  program  writes   04_writing/direct-draft-pictures.json after each picture (the pictures finished, by place; a resume
+                    goes on with the next one)
+  program  sends    last call: the instruction (video/direct_draft_finish.md), the recording's name, the tags and the
+                    draft's outline: each section's number, heading, its first line (at most
+                    video.directDraft.firstLineChars characters) and the picture lines; no frame, never the sections' text
+  model    calls    last call: submit_outline(title, summary, agenda, changes) once; changes are rename, merge a
                     heading into the one before it, move a heading after another, by section number
   program  applies  the changes; one it cannot do (no such heading) is skipped and named on the console
   program  builds   the document: "# <title>", the executive summary, the agenda (one numbered link line per chapter
@@ -291,9 +298,9 @@ PHASE 4  finalize, for a direct-draft video run
                     frame has no cut is dropped
   program  writes   04_writing/direct-draft-outline.json (the answer, reused by a resume, which then calls no model),
                     04_document.md, the published folder <name>/<name>.md with its figures in resources/ and its
-                    provenance.json; logs/fast-turns/fast-document.jsonl, the conversation's turns for the page's
+                    provenance.json; logs/fast-turns/fast-document.jsonl, every conversation's turns for the page's
                     worker panel
-  a conversation that never submits publishes the draft as it stands, titled with the recording's name
+  a last call that never submits publishes the draft as it stands, titled with the recording's name
   nothing else of phase 4 runs, and phases 5 and 6 are off
 
 PHASE 3  frames_processing, for a fast-processing video run

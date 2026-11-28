@@ -46,7 +46,7 @@ INSTRUCTION_PHASE_NUMBERS = {
     "answer_questions": 3, "fast_frame_note": 3, "direct_draft_batch": 3,
     "takeaway": 4, "parts": 4, "outline": 4, "contents": 4, "section": 4, "summary": 4, "write": 4,
     "draft_headings": 4, "table_of_contents": 4, "fast_document": 4,
-    "direct_draft_outline": 4,
+    "direct_draft_outline": 4, "direct_draft_picture": 4, "direct_draft_finish": 4,
     "review": 5,
     "critique_collection": 6,
     "document_cleanup": 7, "document_knowledge": 7, "document_chat": 7,
@@ -91,8 +91,13 @@ INSTRUCTION_USED_BY = {
     "takeaway": "Phase 4 of a takeaway run only: one call writes what was agreed and what was left open.",
     "fast_document": "Phase 4 of the fast processing workflow only: one call writes the document from the frames' "
                      "descriptions.",
-    "direct_draft_outline": "Phase 4 of the direct draft workflow only: phase 4's model cuts the pictures the draft "
-                            "places and submits its title, summary, agenda and heading changes.",
+    "direct_draft_outline": "Phase 4 of a direct draft run started before each picture had its own conversation: one "
+                            "conversation cuts the pictures the draft places and submits its title, summary, agenda "
+                            "and heading changes.",
+    "direct_draft_picture": "Phase 4 of the direct draft workflow only: one short conversation of phase 4's model for "
+                            "each picture the draft places, which cuts it from its frame.",
+    "direct_draft_finish": "Phase 4 of the direct draft workflow only, once the pictures are cut: one call of phase 4's "
+                           "model submits the title, summary, agenda and heading changes from the draft's outline.",
     "review": "Phase 5, the review conversation: phase 5's model lists what a reader still cannot know and resolves "
               "each point from the sources.",
     "critique_collection": "Phase 6, the critique collection: one call of phase 6's model words each group of critique "
@@ -108,7 +113,7 @@ INSTRUCTION_USED_BY = {
 # An attempt folder's phase, when it is not one of the six phases' own names
 _EXTRA_FOLDER_PHASE_NUMBERS = {"frame_redundancy": 2, "speech_structuring": 2, "preprocessing": 3,
                                "fast_frame_note": 3, "takeaway": 4, "fast_document": 4, "direct_draft_batch": 3,
-                               "direct_draft_outline": 4}
+                               "direct_draft_outline": 4, "direct_draft_picture": 4, "direct_draft_finish": 4}
 _LOGS_DIR = "logs"
 _DRY_RUN_DIR = "dry-run"
 _HUMAN_MESSAGE_FILE = attempt_log_service.HUMAN_MESSAGE_FILE

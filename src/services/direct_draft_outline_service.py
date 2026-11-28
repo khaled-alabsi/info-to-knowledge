@@ -1,14 +1,19 @@
-"""Phase 4 of a direct-draft video run (the Fast speed's workflow): one conversation of phase 4's model over the draft
-phase 3 wrote (`03_draft.md`), and the program builds the document from its answer.
+"""Phase 4 of a direct-draft video run (the Fast speed's workflow): phase 4's model finishes the draft phase 3 wrote
+(`03_draft.md`) in small steps, and the program builds the document from their answers.
 
-The model is shown the draft as an outline only: each section's id and heading, the first line of its text, and the
-pictures it places. It may look at a frame and cut, mark and mask the picture a picture line places (the quality
-workflow's frame tools, carried out by the same code), and ends by submitting the title, the summary, the agenda and the
-heading changes it wants (`schemas/direct_draft_outline.py`). A picture line whose frame it did not cut is left out. The
-program then applies the heading changes, puts each cut where its picture line stood, builds the summary, the agenda and
+First, each picture the draft places gets a short conversation of its own: the model is shown the picture's frame, the
+caption and the section it stands in, and cuts, marks and masks the part the reader needs (the quality workflow's frame
+tools, carried out by the same code), then finishes the picture. Each finished picture is kept in
+`04_writing/direct-draft-pictures.json`, so a resume goes on with the next one. A picture line whose frame was not cut
+is left out. Then one small call is shown the draft as an outline only (each section's id and heading, the first line of
+its text) and submits the title, the summary, the agenda and the heading changes (`schemas/direct_draft_outline.py`).
+The program applies the heading changes, puts each cut where its picture line stood, builds the summary, the agenda and
 the table of contents, and publishes the folder as a quality run's is. The submitted answer is kept in
 `04_writing/direct-draft-outline.json`, so a resume builds the document again without asking. Nothing the model wrote
 is checked.
+
+One conversation used to do all of it: shown 39 pictures and asked for the summary too, its first reply thought for
+over an hour toward a 32,768-token limit before its first tool call, on a 4 GB card writing 16 tokens a second.
 """
 
 from __future__ import annotations
@@ -52,17 +57,22 @@ from utils import draft_structure_utils
 from utils import json_store_utils
 from utils import message_content_utils
 
-__all__ = ["PHASE", "PROMPT_PHASE", "SUBMIT_TOOL", "FRAME_TOOLS", "set_model_factory", "build_outline_path",
-           "build_tool_specs", "build_messages", "build_document", "write_document"]
+__all__ = ["PHASE", "PROMPT_PHASE", "PICTURE_PROMPT_PHASE", "SUBMIT_TOOL", "FINISH_PICTURE_TOOL", "FRAME_TOOLS",
+           "set_model_factory", "build_outline_path", "build_pictures_path", "build_tool_specs",
+           "build_picture_tool_specs", "build_messages", "build_picture_messages", "build_document", "write_document"]
 
 PHASE = "finalize"
-# The instruction's entry in `agent-context/context_map.json`
-PROMPT_PHASE = "direct_draft_outline"
+# The instructions' entries in `agent-context/context_map.json`: the last call's, and each picture's
+PROMPT_PHASE = "direct_draft_finish"
+PICTURE_PROMPT_PHASE = "direct_draft_picture"
 SUBMIT_TOOL = "submit_outline"
-# The quality workflow's frame tools this call is offered: it looks at a frame, cuts the picture, and marks or masks it
+FINISH_PICTURE_TOOL = "finish_picture"
+# The quality workflow's frame tools a picture's conversation is offered: it looks at a frame, cuts the picture, and
+# marks or masks it
 FRAME_TOOLS = ("look", "cut", "mark", "mask", "undo_cut")
-_ASK_FOR_SUBMIT = (f"Call `{SUBMIT_TOOL}` with the title, the summary, the agenda and the heading changes when your "
-                   f"pictures are cut; otherwise go on with the next picture.")
+_ASK_FOR_SUBMIT = f"Call `{SUBMIT_TOOL}` with the title, the summary, the agenda and the heading changes."
+_ASK_FOR_FINISH = (f"Cut the picture with the frame tools, or call `{FINISH_PICTURE_TOOL}` when it is cut, or to leave "
+                   f"it out.")
 # What a call that never submitted leaves the document with: the draft as it was written, under the recording's name
 _NOTHING_SUBMITTED = "the calls ran out before {tool} was called; the draft is published as written, under the recording's name"
 # A tool answer's longest text kept in the panel's step
@@ -84,6 +94,10 @@ def build_outline_path(paths: RunPaths) -> Path:
     return paths.output_root / output_contract.WRITING_DIR_NAME / output_contract.DIRECT_DRAFT_OUTLINE_FILE
 
 
+def build_pictures_path(paths: RunPaths) -> Path:
+    return paths.output_root / output_contract.WRITING_DIR_NAME / output_contract.DIRECT_DRAFT_PICTURES_FILE
+
+
 def _build_tool_spec(name: str,
                      schema: type[BaseModel]) -> dict[str, Any]:
     """One tool as the model sees it: its name, its schema's docstring on one line, its parameters."""
@@ -93,28 +107,65 @@ def _build_tool_spec(name: str,
 
 
 def build_tool_specs() -> list[dict[str, Any]]:
-    """The frame tools and the submit tool, as the model sees them."""
+    """The last call's one tool, the submit, as the model sees it."""
+
+    return [_build_tool_spec(SUBMIT_TOOL, direct_draft_outline.SubmitOutline)]
+
+
+def build_picture_tool_specs() -> list[dict[str, Any]]:
+    """A picture's tools as the model sees them: the frame tools and the finish."""
 
     specs = [_build_tool_spec(name, illustration_actions.ACTIONS[name]) for name in FRAME_TOOLS]
 
-    return [*specs, _build_tool_spec(SUBMIT_TOOL, direct_draft_outline.SubmitOutline)]
+    return [*specs, _build_tool_spec(FINISH_PICTURE_TOOL, direct_draft_outline.FinishPicture)]
+
+
+def _read_sections(paths: RunPaths) -> list[DraftSectionSpec]:
+    path = direct_draft_batch_service.build_draft_path(paths)
+
+    return draft_structure_utils.parse_sections(path.read_text(encoding="utf-8") if path.is_file() else "")
+
+
+def _describe_recording(paths: RunPaths,
+                        recording: str) -> str:
+    tags = run_tags_service.read_tags(paths.output_root)
+    tags_line = f"\nThe owner tagged it: {', '.join(tags)}. Read the tags as a hint of what the recording is.\n" if tags else ""
+
+    return f"The recording is {recording}.{tags_line}"
 
 
 def build_messages(paths: RunPaths,
                    recording: str) -> list[Any]:
-    """The instruction, then the recording's name, its tags and the draft's outline."""
+    """The last call's instruction, then the recording's name, its tags and the draft's outline."""
 
-    path = direct_draft_batch_service.build_draft_path(paths)
-    sections = draft_structure_utils.parse_sections(path.read_text(encoding="utf-8") if path.is_file() else "")
+    sections = _read_sections(paths)
     outline = draft_structure_utils.render_outline(sections, config.settings.video.direct_draft.first_line_chars)
-    tags = run_tags_service.read_tags(paths.output_root)
-    tags_line = f"\nThe owner tagged it: {', '.join(tags)}. Read the tags as a hint of what the recording is.\n" if tags else ""
-    pictures = sum(len(draft_structure_utils.list_pictures(section)) for section in sections)
-    human = (f"## Finish the draft of this recording\n\nThe recording is {recording}.{tags_line}\n"
-             f"### The draft: {len(sections)} sections and {pictures} pictures\n\n{outline}")
+    human = (f"## Finish the draft of this recording\n\n{_describe_recording(paths, recording)}\n"
+             f"### The draft: {len(sections)} sections\n\n{outline}")
 
     return [SystemMessage(content=system_prompt_builder.build_system_prompt(PROMPT_PHASE)),
             HumanMessage(content=[{"type": "text", "text": human}])]
+
+
+def build_picture_messages(paths: RunPaths,
+                           recording: str,
+                           section: DraftSectionSpec,
+                           picture: tuple[str, str],
+                           look: Any) -> list[Any]:
+    """A picture's instruction, then the recording, the section the picture stands in, the picture line, and the frame
+    as `look` showed it: its text and its image."""
+
+    slug, caption = picture
+    heading = f"{'#' * section.level} {section.title}" if section.level else "(text before the first heading)"
+    first_line = draft_structure_utils.render_outline([section], config.settings.video.direct_draft.first_line_chars)
+    body = "\n".join(first_line.splitlines()[1:2]).strip()
+    human = (f"## Cut one picture of this recording's document\n\n{_describe_recording(paths, recording)}\n"
+             f"The picture stands in the section {heading}" + (f", which opens: {body}" if body else "") + "\n\n"
+             f"The picture line: `picture {slug}: {caption}`\n\nYou have looked at {slug}:\n\n{look.text}")
+    frames = [look.frame_path] if look.frame_path is not None and look.frame_path.is_file() else []
+
+    return [SystemMessage(content=system_prompt_builder.build_system_prompt(PICTURE_PROMPT_PHASE)),
+            HumanMessage(content=[{"type": "text", "text": human}, *write_conversation_service.encode_tool_frames(frames)])]
 
 
 def _build_context(ctx: RunContext) -> IllustrationContext:
@@ -129,20 +180,22 @@ def _build_context(ctx: RunContext) -> IllustrationContext:
 
 def _run_tool_call(tool_call: dict,
                    context: IllustrationContext,
-                   store: dict[str, Any]) -> tuple[str, Path | None, dict | None]:
-    """One tool call of a reply: the answer the model is told, the frame it is shown after it, and, for a submit that
-    fits its schema, the answer submitted."""
+                   store: dict[str, Any],
+                   offered: tuple[str, ...]) -> tuple[str, Path | None, dict | None]:
+    """One tool call of a reply, among the `offered` tools: the answer the model is told, the frame it is shown after
+    it, and, for a submit or a finish that fits its schema, the arguments it ended with."""
 
     name, args = str(tool_call.get("name") or ""), tool_call.get("args") or {}
-    if name == SUBMIT_TOOL:
+    if name not in offered:
+        return f"`{name}` is not offered here; the tools are {', '.join(offered)}.", None, None
+    ending = {SUBMIT_TOOL: direct_draft_outline.SubmitOutline, FINISH_PICTURE_TOOL: direct_draft_outline.FinishPicture}
+    if name in ending:
         try:
-            submitted = direct_draft_outline.SubmitOutline.model_validate(args).model_dump()
+            ended = ending[name].model_validate(args).model_dump()
         except ValidationError as exc:
-            return f"Refused: the arguments do not fit {SUBMIT_TOOL}: {exc.errors()[0].get('msg', exc)}", None, None
+            return f"Refused: the arguments do not fit {name}: {exc.errors()[0].get('msg', exc)}", None, None
 
-        return "Submitted.", None, submitted
-    if name not in FRAME_TOOLS:
-        return f"`{name}` is not offered here; the tools are {', '.join([*FRAME_TOOLS, SUBMIT_TOOL])}.", None, None
+        return "Submitted." if name == SUBMIT_TOOL else "Finished.", None, ended
     result = illustration_action_service.run_action(context, store, name, args)
     document_file_service.write_image_store(context.paths, store)
 
@@ -153,21 +206,25 @@ def _run_conversation(ctx: RunContext,
                       context: IllustrationContext,
                       store: dict[str, Any],
                       model: Any,
-                      messages: list[Any]) -> dict | None:
-    """The conversation: a reply, its tool calls carried out, the frames it asked for shown, until it submits; the
-    answer submitted, or None when `outlineCalls` calls were made without one."""
+                      messages: list[Any],
+                      offered: tuple[str, ...],
+                      calls: int,
+                      ask_again: str) -> dict | None:
+    """One conversation: a reply, its tool calls carried out, the frames it asked for shown, until it calls the tool
+    that ends it (the submit or a picture's finish); its arguments, or None when `calls` calls were made without it. A
+    reply with no tool call is told `ask_again`. Each turn goes to phase 4's panel."""
 
-    for call in range(config.settings.video.direct_draft.outline_calls):
+    for call in range(calls):
         reply = chain_runner.invoke_reply(model=model,
                                           messages=messages)
         messages.append(reply)
         illustration_action_service.mark_looks_seen(store)
-        steps, frames, submitted = [], [], None
+        steps, frames, ended = [], [], None
         for tool_call in reply.tool_calls or []:
-            answer, frame, accepted = _run_tool_call(tool_call, context, store)
+            answer, frame, accepted = _run_tool_call(tool_call, context, store, offered)
             messages.append(ToolMessage(content=answer, tool_call_id=tool_call.get("id") or str(tool_call.get("name"))))
             frames += [frame] if frame is not None and frame.is_file() else []
-            submitted = accepted or submitted
+            ended = accepted if accepted is not None else ended
             args = tool_call.get("args") or {}
             steps.append({"call": call, "tool": str(tool_call.get("name") or ""),
                           "summary": str(args.get("frame") or args.get("cut") or ""),
@@ -177,15 +234,55 @@ def _run_conversation(ctx: RunContext,
                                       turn={"call": call, "thinking": message_content_utils.read_reasoning(reply),
                                             "text": message_content_utils.read_message_text(reply.content),
                                             "steps": steps})
-        if submitted is not None:
-            return submitted
+        if ended is not None:
+            return ended
         if frames:
             messages.append(HumanMessage(content=[{"type": "text", "text": "The frame you asked for:"},
                                                   *write_conversation_service.encode_tool_frames(frames)]))
         if not reply.tool_calls:
-            messages.append(HumanMessage(content=_ASK_FOR_SUBMIT))
+            messages.append(HumanMessage(content=ask_again))
 
     return None
+
+
+def _list_picture_places(sections: list[DraftSectionSpec]) -> list[tuple[DraftSectionSpec, tuple[str, str]]]:
+    """Every picture the draft places, in the draft's order, with the section it stands in."""
+
+    return [(section, picture) for section in sections for picture in draft_structure_utils.list_pictures(section)]
+
+
+def _run_picture_conversations(ctx: RunContext,
+                  recording: str,
+                  context: IllustrationContext,
+                  store: dict[str, Any],
+                  model_name: str) -> None:
+    """Each picture of the draft not finished before, in a short conversation of its own: shown its frame, it cuts the
+    picture and finishes it. Each finished picture's place is written at once, so a resume goes on with the next."""
+
+    places = _list_picture_places(_read_sections(ctx.paths))
+    path = build_pictures_path(ctx.paths)
+    finished = set(json_store_utils.read_json(path).get("finished") or []) if path.is_file() else set()
+    model = MODEL_FACTORY(model_name).bind_tools(build_picture_tool_specs())
+    calls = config.settings.video.direct_draft.picture_calls
+    for number, (section, picture) in enumerate(places, start=1):
+        if number in finished:
+            continue
+        slug = picture[0]
+        illustration_action_service.clear_last_call(store)
+        look = illustration_action_service.run_action(context, store, "look", {"frame": slug})
+        document_file_service.write_image_store(context.paths, store)
+        messages = build_picture_messages(ctx.paths, recording, section, picture, look)
+        started = time.monotonic()
+        ended = None
+        if not look.is_refused:
+            ended = _run_conversation(ctx, context, store, model, messages, (*FRAME_TOOLS, FINISH_PICTURE_TOOL), calls,
+                                      _ASK_FOR_FINISH)
+        outcome = ("its frame could not be looked at" if look.is_refused
+                   else "finished" if ended is not None else f"not finished within {calls} calls")
+        ctx.log.info(f"phase 4: picture {number} of {len(places)} ({slug}) {outcome}, "
+                     f"{time.monotonic() - started:.0f} s")
+        finished.add(number)
+        json_store_utils.write_json(path, {"finished": sorted(finished)})
 
 
 def _list_cut_files(store: dict[str, Any]) -> dict[str, list[str]]:
@@ -306,20 +403,25 @@ def _request_outline(ctx: RunContext,
     """The conversation, then its answer kept on disk; the answer, or an empty one named for the recording when no
     answer came."""
 
-    # STEP 1: the model, with the frame tools and the submit tool, and the call's record on disk
+    # STEP 1: the pictures, each in a conversation of its own; the panel's turns start again only on a fresh start
     model_name = config.settings.resolve_phase_model_name(PHASE)
+    call_record_service.update_place(windowTokens=ctx.phase_windows.get(PHASE))
+    if not build_pictures_path(ctx.paths).is_file():
+        fast_turn_service.start_turns(ctx.paths.output_root, output_contract.FAST_DOCUMENT_SLUG)
+    context = _build_context(ctx)
+    ctx.log.info(f"phase 4: a direct-draft run; {model_name} cuts each picture of the draft in a short conversation of "
+                 f"its own, then submits the title, the summary and the agenda from the draft's outline")
+    _run_picture_conversations(ctx, recording, context, store, model_name)
+
+    # STEP 2: the last call, with the submit tool alone, and its record on disk
     model = MODEL_FACTORY(model_name).bind_tools(build_tool_specs())
     messages = build_messages(ctx.paths, recording)
     system_text, human_text = chain_response_utils.render_prompt_as_text(messages)
-    call_record_service.update_place(windowTokens=ctx.phase_windows.get(PHASE))
-    fast_turn_service.start_turns(ctx.paths.output_root, output_contract.FAST_DOCUMENT_SLUG)
     illustration_action_service.clear_last_call(store)
-
-    # STEP 2: the conversation
-    ctx.log.info(f"phase 4: a direct-draft run, one conversation of {model_name} over the draft's outline")
     started = time.monotonic()
-    submitted = _run_conversation(ctx, _build_context(ctx), store, model, messages)
-    ctx.log.info(f"phase 4: the conversation ended in {time.monotonic() - started:.0f} s")
+    submitted = _run_conversation(ctx, context, store, model, messages, (SUBMIT_TOOL,),
+                                  config.settings.video.direct_draft.outline_calls, _ASK_FOR_SUBMIT)
+    ctx.log.info(f"phase 4: the title, summary and agenda call ended in {time.monotonic() - started:.0f} s")
     if submitted is None:
         ctx.log.warning(f"phase 4: {_NOTHING_SUBMITTED.format(tool=SUBMIT_TOOL)}")
         submitted = {"title": recording, "summary": [], "agenda": [], "changes": []}

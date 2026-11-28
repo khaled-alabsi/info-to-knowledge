@@ -637,12 +637,36 @@
       "templates": []
     },
     "direct_draft_outline": {
-      "why": "Phase 4 of a direct-draft video run (the Fast speed): one conversation over the draft's outline, in which the model cuts the pictures its draft places and submits the title, summary, agenda and heading changes. Without the cut-what-you-keep rule every picture is left out, and without the outline-only rule the summary invents what the headings do not show.",
+      "why": "Phase 4 of a direct-draft video run started before the pictures had conversations of their own: one conversation over the draft's outline, in which the model cuts the pictures its draft places and submits the title, summary, agenda and heading changes. Kept only for runs whose code is older; remove once none is left.",
       "instruction": "video/direct_draft_outline.md",
       "identity": {
         "number": "4",
         "label": "draft finisher",
         "doing": "titling and summarising a meeting's draft document and cutting the pictures it places"
+      },
+      "base": [],
+      "contracts": [],
+      "templates": []
+    },
+    "direct_draft_finish": {
+      "why": "Phase 4's last call of a direct-draft video run (the Fast speed): shown the draft's outline once its pictures are cut, the model submits the title, summary, agenda and heading changes. Without the outline-only rule the summary invents what the headings do not show.",
+      "instruction": "video/direct_draft_finish.md",
+      "identity": {
+        "number": "4",
+        "label": "draft finisher",
+        "doing": "titling and summarising a meeting's draft document"
+      },
+      "base": [],
+      "contracts": [],
+      "templates": []
+    },
+    "direct_draft_picture": {
+      "why": "Phase 4 of a direct-draft video run (the Fast speed): one short conversation per picture the draft places, in which the model cuts that picture from its frame. One conversation for every picture and the summary at once thought for over an hour before its first tool call; without the cut-what-you-keep rule the picture is left out.",
+      "instruction": "video/direct_draft_picture.md",
+      "identity": {
+        "number": "4",
+        "label": "picture cutter",
+        "doing": "cutting one picture of a meeting's draft document from its frame"
       },
       "base": [],
       "contracts": [],
