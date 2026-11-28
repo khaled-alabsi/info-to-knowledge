@@ -74,8 +74,10 @@ export default function DocumentSteps({ runBase, refreshKey, isLive = false, sou
     <div className="batch-history">
       <div className="batch-history-bar">
         <p className="muted">
-          {steps.filter((step) => step.status === "accepted").length} of {steps.length} steps accepted · {formatDuration(seconds)} of
-          step time, counted per step · {rejectionCount} rejection{rejectionCount === 1 ? "" : "s"}
+          {/* the whole table, every stage, so it is never read as the bar's counts above (the owner: "i don't know which
+              is which") */}
+          In this table: {steps.filter((step) => step.status === "accepted").length} of {steps.length} accepted · together
+          they took {formatDuration(seconds)} · {rejectionCount} rejection{rejectionCount === 1 ? "" : "s"}
         </p>
         <CopyButton title="Copy the table as markdown" getText={() => formatStepsAsMarkdown(steps, rejectionCount)} />
       </div>

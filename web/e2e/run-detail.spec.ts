@@ -337,6 +337,30 @@ for (const size of SCREEN_WIDTHS) {
 }
 
 for (const size of SCREEN_WIDTHS) {
+  test(`phase 4's bar names what it counts and where the phase stands, on a ${size.width} px screen`, async ({ page, api }) => {
+    // The owner, of "stage 2 of 3 · 5 in all" over "running 1 · waiting 3": "those stages and steps and 'waiting 3' are
+    // so confusing, i don't know which is which"
+    await page.setViewportSize(size);
+    const base = RUN_DETAILS["gateway-review"];
+    const detail = { ...base, has_recording: true, is_document_total_known: true,
+      phases: base.phases.map((phase) => ({ ...phase, status: phase.number < 4 ? "complete" : phase.number === 4 ? "running" : "not run" })),
+      document_stages: [{ name: "table of contents", counts: { accepted: 6 } },
+        { name: "chapters", counts: { running: 1, waiting: 4 } }, { name: "final summary", counts: { waiting: 1 } }] };
+    api.answer("GET /runs/output/gateway-review/update", { json: { run: detail, offset: 0, text: "" } });
+    await openDoneRun(page);
+    const card = page.locator(".card.frames").filter({ hasText: "Writing the chapters" });
+    await expect(card.locator(".frames-head")).toContainText("5 chapter parts");
+    await expect(card.locator(".stage-path")).toHaveText(/Table\s+of\s+contents ✓ › Chapters \(now\) › Final\s+summary/);
+    await expect(card.locator(".legend")).toContainText("1 being written");
+    await expect(card.locator(".legend")).toContainText("4 waiting");
+    await expect(card).not.toContainText(/stage 2 of 3|in all/);
+    await expectInsideScreen(page, card.locator(".stage-path"));
+    await expectInsideScreen(page, card.locator(".legend"));
+    await card.screenshot({ path: `../temp/document-bar-widths/bar-${size.width}.png` });
+  });
+}
+
+for (const size of SCREEN_WIDTHS) {
   test(`a running job's hold-the-queue choice is an item of the Control menu, on a ${size.width} px screen`, async ({ page, api }) => {
     // The owner, of the switch beside the Control menu: "still look ugly", "too much text", "merge it to the menu control"
     await page.setViewportSize(size);

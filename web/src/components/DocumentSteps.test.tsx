@@ -30,7 +30,7 @@ describe("DocumentSteps", () => {
     expect(within(rows[1]).getByText("AGENDA_POINT_EMPTY")).toBeInTheDocument();
     expect(within(rows[2]).getByText("chapters")).toBeInTheDocument();
     expect(within(rows[2]).getByText("waiting")).toBeInTheDocument();
-    expect(screen.getByText(/2 of 3 steps accepted/)).toHaveTextContent("1 rejection");
+    expect(screen.getByText(/In this table: 2 of 3 accepted/)).toHaveTextContent("1 rejection");
   });
 
   it("shows the steps while every answer lands after the next refresh has started defect", async () => {

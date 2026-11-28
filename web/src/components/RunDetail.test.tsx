@@ -630,7 +630,7 @@ describe("RunDetail phases", () => {
       document_stages: [{ name: "table of contents", counts: { accepted: 9 } }, { name: "chapters", counts: { accepted: 6, running: 1 } },
         { name: "final summary", counts: { waiting: 1 } }], is_document_total_known: true });
     const legend = document.querySelector(".card.frames .legend")!;
-    expect(legend.textContent).toContain("running 1");
+    expect(legend.textContent).toContain("1 being written");
     expect(legend.textContent).not.toContain("blocked");
     expect(document.querySelector(".card.frames .seg.running")).not.toBeNull();
   });
@@ -687,8 +687,13 @@ describe("RunDetail phases", () => {
       is_document_total_known: true, phases: makePhaseRows(["complete", "complete", "complete", "running", "not run"]) });
     expect(screen.getByText("Writing the chapters")).toBeInTheDocument();
     const legend = [...document.querySelectorAll(".legend > span")].map((entry) => entry.textContent?.trim());
-    expect(legend).toEqual(["accepted 6", "blocked 2", "waiting 1"]);
-    expect(within(document.querySelector(".frames-head")!).getByText("stage 2 of 3 · 9 in all")).toBeInTheDocument();
+    // what each count is and where the phase stands, each in words of its own (the owner: "those stages and steps and
+    // 'waiting 3' are so confusing, i don't know which is which")
+    expect(legend).toEqual(["6 written", "2 blocked", "1 waiting"]);
+    expect(within(document.querySelector(".frames-head")!).getByText("9 chapter parts")).toBeInTheDocument();
+    expect(document.querySelector(".stage-path")?.textContent?.replace(/ /g, " "))
+      .toBe("Table of contents ✓ › Chapters (now) › Final summary");
+    expect(screen.queryByText(/stage 2 of 3|in all/)).toBeNull();
     expect(screen.queryByText(/counted once the agenda/)).toBeNull();
     sendUpdate({ live_pids: [1], frames, document_stages: stagesAt({ accepted: 9 }, { accepted: 9 }, { waiting: 1 }),
       is_document_total_known: true, phases: makePhaseRows(["complete", "complete", "complete", "running", "not run"]) });

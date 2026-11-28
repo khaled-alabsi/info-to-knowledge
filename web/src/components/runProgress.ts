@@ -56,6 +56,25 @@ export interface RunProgress {
   // when the running stage last counted one more ("Last progress 3 min ago"), and whether that is so long it is stalled
   lastProgress?: string;
   isStalled?: boolean;
+  // what the counts are, shown after their total in place of "N in all" ("4 chapter parts")
+  unit?: string;
+  // the word each count is shown with, by its status ("being written" for running), when not the status itself
+  labels?: Record<string, string>;
+}
+
+// What phase 4's counts are called in each stage, and the words for their states: the owner could not tell the stages,
+// the steps and "waiting 3" apart ("i don't know which is which")
+const DOCUMENT_UNITS: Record<string, string> = { "table of contents": "pieces of the table of contents",
+  chapters: "chapter parts", "final summary": "pieces of the final summary" };
+const DOCUMENT_LABELS = { accepted: "written", running: "being written", blocked: "blocked", waiting: "waiting" };
+
+// Phase 4's stages as one path, the one being written marked: "Table of contents ✓ › Chapters (now) › Final summary"
+function describeDocumentPath(stages: { name: string }[], at: number): string {
+  return stages.map((stage, index) => {
+    // a stage's name never breaks over two lines on a phone ("Final / summary" did at 390 px)
+    const name = (stage.name.charAt(0).toUpperCase() + stage.name.slice(1)).replace(/ /g, " ");
+    return index < at ? `${name} ✓` : index === at ? `${name} (now)` : name;
+  }).join(" › ");
 }
 
 // The stages phase 1 or 2 lists under the bar, for the phase whose bar it is; other phases list none here
@@ -151,7 +170,8 @@ export function chooseProgress(detail: RunDetail, phaseNumber: number | undefine
       counts: sortCounts({ accepted: writtenSteps }, ["accepted"]) };
   }
   if (phaseNumber === 4 && document.stage) {
-    return { title: `Writing the ${document.stage.name}`, detail: `stage ${document.at + 1} of ${document.stages.length}`, pace: "",
+    return { title: `Writing the ${document.stage.name}`, detail: describeDocumentPath(document.stages, document.at), pace: "",
+      unit: DOCUMENT_UNITS[document.stage.name] ?? "pieces", labels: DOCUMENT_LABELS,
       counts: sortCounts(document.stage.counts, ["accepted", "running", "blocked", "waiting"]),
       note: !detail.is_document_total_known && document.at === 0 ? "the chapters' headings are counted once the agenda is accepted" : "" };
   }

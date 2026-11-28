@@ -1222,17 +1222,22 @@ export default function RunDetail({
             )}
             {progress.title !== "Frames" && listedStages.length === 0 && barPhase?.number !== 4 && barPhase?.number !== 7
               && <strong>{progress.title}</strong>}
-            <span className="muted">{progress.detail ? `${progress.detail} · ` : ""}{progressTotal} in all</span>
+            <span className="muted">{progress.unit ? `${progressTotal} ${progress.unit}`
+              : `${progress.detail ? `${progress.detail} · ` : ""}${progressTotal} in all`}</span>
             {workerButton}
           </div>
+          {/* phase 4's stages as one path, on a line of its own, so its counts are never read as stages */}
+          {progress.unit && progress.detail && <small className="muted stage-path">{progress.detail}</small>}
           <div className={`frame-bar${isLive ? " live" : ""}`}>
             {progress.counts.map(([name, count]) => (
-              <span key={name} className={`seg ${name}`} style={{ flexGrow: count }} title={`${name} ${count}`} />
+              <span key={name} className={`seg ${name}`} style={{ flexGrow: count }}
+                title={progress.labels ? `${count} ${progress.labels[name] ?? name}` : `${name} ${count}`} />
             ))}
           </div>
           <div className="legend">
             {progress.counts.map(([name, count]) => (
-              <span key={name}><i className={`seg ${name}`} /> {name} {count}</span>
+              <span key={name}><i className={`seg ${name}`} /> {progress.labels ? `${count} ${progress.labels[name] ?? name}`
+                : `${name} ${count}`}</span>
             ))}
             {progress.pace && (
               <span className="pace"><Icon name="gauge" size={13} /> {progress.pace}</span>
