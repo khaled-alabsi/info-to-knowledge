@@ -672,6 +672,21 @@ for (const size of SCREEN_WIDTHS) {
 }
 
 for (const size of SCREEN_WIDTHS) {
+  test(`the speed menu's settings start where its presets start, inside the screen, at ${size.width} px defect`,
+    async ({ page }) => {
+      // Defect: the settings under Quality, Balanced and Fast stood further left than the presets' names
+      // Fix: both lists' names start at one left edge
+      await page.setViewportSize(size);
+      await openDoneRun(page);
+      const header = page.locator("header", { has: page.getByRole("heading", { name: "gateway-review" }) });
+      await header.getByRole("button", { name: "workflow speed: Quality" }).click();
+      const panel = page.locator(".speed-panel");
+      await expectInsideScreen(page, panel);
+      const presetLeft = await panel.locator("[role='radiogroup'] .menu-text").first().evaluate((el) => el.getBoundingClientRect().left);
+      const settingLeft = await panel.locator(".speed-settings .menu-text").first().evaluate((el) => el.getBoundingClientRect().left);
+      expect(Math.abs(presetLeft - settingLeft)).toBeLessThan(2);
+    });
+
   test(`Fast chosen on a done Quality run says phase 3 on runs again, inside the screen, at ${size.width} px defect`,
     async ({ page, api }) => {
       // Defect: the header's speed moved a run made on Quality to Fast with no word, and the next resume went on with

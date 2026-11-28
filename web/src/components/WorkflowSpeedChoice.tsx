@@ -120,6 +120,6 @@ export default function WorkflowSpeedChoice({ selection, onChange, defaults }: {
 function describePreset(preset: string): string {
   if (preset === "quality") return "the large model, with critique, repairs, review and the rule set";
   if (preset === "balanced") return "the large model with no critique, no repair, no review and no rule set";
-  if (preset === "fast") return "the large model writes the document straight from the frames, 8 frames a call, with no check";
+  if (preset === "fast") return "the large model writes the document straight from the frames, 12 frames a call, with no check";
   return "";
 }

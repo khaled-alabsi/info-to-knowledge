@@ -287,6 +287,9 @@ input[type="number"] { width: 90px; }
 .speed-menu .icon-space { width: 14px; flex: none; }
 .speed-settings { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; display: flex; flex-direction: column; }
 .speed-number, .speed-choice { display: flex; gap: 10px; align-items: center; padding: 7px 9px; }
+/* the settings' names start where the presets' names do, after the check mark's space (9 + 14 + 10 px): they stood
+   further left and the menu read as two lists out of line (the owner: "fix the speed dropdown layout") */
+.speed-settings > button, .speed-settings > .speed-number, .speed-settings > .speed-choice { padding-left: 33px; }
 .speed-choice { flex-direction: column; align-items: stretch; gap: 6px; }
 .speed-number input { margin-left: auto; width: 60px; flex: none; }
 /* a choice of two ways: one full-width row each, the chosen one marked, so a long name never wraps in a narrow half */

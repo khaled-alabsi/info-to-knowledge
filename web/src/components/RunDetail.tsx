@@ -824,9 +824,12 @@ export default function RunDetail({
               see it as soon as it choesd") */}
           {/* a video run's Workflow speed, which its next Resume or "Run from" takes (the owner: presets that change
               the settings affecting the speed, "custom" once one is changed) */}
+          {/* a running run's speed is shown, never changed: the owner, "It need to be stopped or killed or interrupted
+              and only then the speed can be changed" */}
           {detail?.workflow && (
-            <span className="pill profile speed-pill" title="the Workflow speed: the run's next resume or phase run takes it">
-              Speed: {runDefaults?.speed ? <WorkflowSpeedChoice selection={runChoice} defaults={runDefaults}
+            <span className="pill profile speed-pill" title={isLive ? "the Workflow speed: stop the run to change it"
+              : "the Workflow speed: the run's next resume or phase run takes it"}>
+              Speed: {runDefaults?.speed && !isLive ? <WorkflowSpeedChoice selection={runChoice} defaults={runDefaults}
                 onChange={(next) => {
                   setSpeedChoice({ speed_preset: next.speed_preset, speed_settings: next.speed_settings });
                   // the choice is kept in the run's folder at once: held on the page alone, a reload gave the old speed back
@@ -834,6 +837,7 @@ export default function RunDetail({
                     .catch((error) => reportFailure("the speed was not kept", error));
                   warnOfWorkflowSwitch(next);
                 }} />
+                : runDefaults?.speed ? describeSpeed(runChoice, runDefaults)
                 : nameSpeedPreset(detail.speed?.name ?? (isFastWorkflow(detail.workflow) ? "fast" : "quality"))}
             </span>
           )}

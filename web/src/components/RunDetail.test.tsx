@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Job, RunDetail as Detail } from "../api";
@@ -1445,6 +1445,18 @@ describe("RunDetail branch", () => {
     const saved = calls.find((call) => call.method === "POST" && call.url === `${RUN_BASE}/speed`);
     expect(saved?.body).toEqual({ speed_preset: "balanced", speed_settings: {} });
     expect(screen.getByRole("button", { name: "workflow speed: Balanced" })).toBeInTheDocument();
+  });
+
+  it("a running run's speed is shown and cannot be changed defect", async () => {
+    // Defect: the speed chip opened its menu while the run ran, so its speed could be changed under it
+    // Fix: while the run runs the chip is its name alone, with a tooltip to stop the run first
+    installServer({ "GET /api/run-defaults?profile=": { pdf_mode: "text-only", pdf_ocr_engine: "tesseract",
+      knowledge_filter_model: "", workflow: "quality", speed: SPEED_OPTIONS } });
+    renderRun();
+    sendUpdate({ workflow: "quality", live_pids: [4242], speed: { preset: "balanced", values: {}, name: "balanced", changes: {} } });
+    await waitFor(() => expect(document.querySelector(".speed-pill")).toHaveTextContent("Speed: Balanced"));
+    expect(screen.queryByRole("button", { name: /^workflow speed/ })).not.toBeInTheDocument();
+    expect(document.querySelector(".speed-pill")).toHaveAttribute("title", "the Workflow speed: stop the run to change it");
   });
 
   it("a speed that moves a run past phase 3 to another workflow says the next resume runs phase 3 on again defect", async () => {
