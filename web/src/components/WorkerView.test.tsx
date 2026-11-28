@@ -139,6 +139,25 @@ describe("WorkerView", () => {
     expect(screen.getByText("accepted after 0 rejection(s)")).toBeInTheDocument();
   });
 
+  it("titles a call the model host failed as the model not answering, never blocked (defect)", async () => {
+    // Before: each failed call read "blocked", as if the worker had stopped. Now: it reads "the model did not answer"
+    const user = userEvent.setup();
+    installServer({
+      [`GET /api${RUN_BASE}/worker?phase=4`]: { steps: [{ step: "chapter-06-text", kind: "conversation", is_dry_run: false,
+        attempts: [{ ref: "conversation:4:chapter-06-text", label: "conversation", session: "", status: "asked" }] }] },
+      [`GET /api${RUN_BASE}/worker/attempt?ref=${encodeURIComponent("conversation:4:chapter-06-text")}`]: {
+        kind: "conversation", instructions: null, findings: [], input: [],
+        turns: [{ kind: "host_failed", text: "APIConnectionError: Connection error." },
+          { kind: "turn", thinking: "", said: "", calls: [{ name: "look", args: { frame: "frame-056" } }], prompt_tokens: 29626 }] },
+    });
+    render(<WorkerView runBase={RUN_BASE} phase={PHASE_4} isAudio={false} onClose={() => {}} />);
+    await user.click(await screen.findByRole("tab", { name: "Turns" }));
+    expect(await screen.findByText("the model did not answer")).toBeInTheDocument();
+    expect(screen.getByText("APIConnectionError: Connection error.")).toBeInTheDocument();
+    expect(screen.queryByText("blocked")).not.toBeInTheDocument();
+    expect(screen.queryByText("host_failed")).not.toBeInTheDocument();
+  });
+
   it("says when the run saved no call of the phase", async () => {
     installServer({ [`GET /api${RUN_BASE}/worker?phase=3`]: { steps: [] } });
     render(<WorkerView runBase={RUN_BASE} phase={PHASE_3} isAudio={false} onClose={() => {}} />);

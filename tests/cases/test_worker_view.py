@@ -141,6 +141,28 @@ def test_the_preview_builds_each_instruction_set_of_a_phase_with_no_model():
                   str(set(declared) - set(worker_view_service.INSTRUCTION_PHASE_NUMBERS)))
 
 
+def test_a_follow_up_the_model_host_failed_and_that_runs_again_is_not_shown_blocked_defect():
+    # Before: a call the model host failed was titled "blocked", and the step's card said "blocked" while the retried
+    # run was writing it again. Now: the failure is titled as the model not answering, and the step reads "asked".
+    root = Path(tempfile.mkdtemp())
+    folder = _make_run_folder(root)
+    rows = [{"followUp": "chapter-06-text", "blocked": "the host failed: APIConnectionError: Connection error."},
+            {"followUp": "chapter-06-text", "thinking": "", "said": "", "calls": [{"name": "look", "args": {}}]},
+            {"followUp": "chapter-07-text", "blocked": "the host failed: InternalServerError: Error code: 500"},
+            {"followUp": "chapter-08-text", "blocked": "the worker gave up"}]
+    with (folder / "04_writing" / "logs" / "conversation.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write("\n".join(json.dumps(row) for row in rows) + "\n")
+    states = {step["step"]: step["attempts"][0]["status"] for step in worker_view_service.list_worker_steps(folder, 4)}
+    turns = worker_view_service.read_attempt(folder, f"{worker_view_service._CONVERSATION_PREFIX}4:chapter-06-text")["turns"]
+
+    harness.check("a step that runs again after the host failed reads asked", states["chapter-06-text"] == "asked", str(states))
+    harness.check("a step whose last call the host failed reads host failed", states["chapter-07-text"] == "host failed",
+                  str(states))
+    harness.check("a step the worker stopped still reads blocked", states["chapter-08-text"] == "blocked", str(states))
+    harness.check("the failed call is its own kind of turn, without the program's prefix",
+                  turns[0] == {"kind": "host_failed", "text": "APIConnectionError: Connection error.", "at": None}, str(turns))
+
+
 def test_a_conversation_saves_its_instructions_and_each_request_beside_its_log():
     log_path = Path(tempfile.mkdtemp()) / "05_review" / "logs" / "conversation.jsonl"
     log_path.parent.mkdir(parents=True)

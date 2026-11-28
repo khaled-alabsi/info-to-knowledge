@@ -66,6 +66,8 @@ function TurnsView({ turns }: { turns: WorkerTurn[] }) {
           ) : (
             // an accepted turn's text names its kind already ("accepted after 1 rejection"), so the kind is not written twice
             turn.kind === "accepted" ? <strong>{nameStatus(turn.text ?? "")}</strong>
+              // the model's computer failing a call is no stop of the worker, so it is never titled "blocked"
+              : turn.kind === "host_failed" ? <><strong>the model did not answer</strong> <span>{turn.text}</span></>
               : <><strong>{turn.kind}</strong> <span>{nameStatus(turn.text ?? "")}</span></>
           )}
         </li>

@@ -867,7 +867,7 @@ html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; }
 .worker-step.active { background: var(--accent-soft); border-color: var(--accent); }
 .worker-step .chip { flex-shrink: 0; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 11px; }
 .worker-step .chip.accepted { background: var(--ok-soft); color: var(--ok); }
-.worker-step .chip.refused, .worker-step .chip.blocked { background: var(--bad-soft); color: var(--bad); }
+.worker-step .chip.refused, .worker-step .chip.blocked, .worker-step .chip.host-failed { background: var(--bad-soft); color: var(--bad); }
 .worker-step .chip.dry-run { background: var(--info-soft); color: var(--info); }
 .worker-detail { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .worker-attempts { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -890,7 +890,7 @@ html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; }
 .worker-findings ul { margin: 4px 0 0; padding-left: 18px; }
 .worker-turns { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
 .worker-turn { display: flex; flex-direction: column; gap: 4px; }
-.worker-turn.blocked strong { color: var(--bad); }
+.worker-turn.blocked strong, .worker-turn.host_failed strong { color: var(--bad); }
 .worker-turn.accepted strong { color: var(--ok); }
 .worker-preview { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 900px) { .worker-columns { grid-template-columns: 1fr; } .worker-steps { max-height: 30vh; } }

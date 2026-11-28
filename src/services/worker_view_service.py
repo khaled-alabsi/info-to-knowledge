@@ -233,6 +233,15 @@ def _list_call_steps(folder: Path,
     return steps
 
 
+_HOST_FAILED = "the host failed: "
+
+
+def _is_host_failure(reason: object) -> bool:
+    """Whether a conversation's stop was the model host failing the call (`write_conversation_service` writes it so)."""
+
+    return str(reason).startswith(_HOST_FAILED)
+
+
 def _list_conversation_steps(folder: Path,
                              phase_number: int) -> list[dict[str, Any]]:
     """The follow-ups of the phase's conversation, in the order it first asked them, each with how it ended."""
@@ -251,7 +260,11 @@ def _list_conversation_steps(folder: Path,
         if "accepted" in row:
             status[slug] = "accepted"
         elif "blocked" in row:
-            status[slug] = "blocked"
+            status[slug] = "host failed" if _is_host_failure(row["blocked"]) else "blocked"
+        elif status[slug] in ("blocked", "host failed"):
+            # The worker answered again after the stop: the step runs again, and its card said "blocked" while the
+            # retried run was writing it (DEFECTS 735)
+            status[slug] = "asked"
 
     return [{"step": slug, "kind": "conversation", "is_dry_run": False,
              "attempts": [{"ref": f"{_CONVERSATION_PREFIX}{phase_number}:{slug}", "label": "conversation",
@@ -332,6 +345,9 @@ def _read_conversation(folder: Path,
                           "calls": row.get("calls") or [], "prompt_tokens": row.get("promptTokens"), "at": row.get("at")})
         elif "tool" in row:
             turns.append({"kind": "result", "tool": row["tool"], "result": row.get("result") or "", "at": row.get("at")})
+        elif "blocked" in row and _is_host_failure(row["blocked"]):
+            # The model host did not answer: a call that failed, never the worker stopping, so it is not named "blocked"
+            turns.append({"kind": "host_failed", "text": str(row["blocked"])[len(_HOST_FAILED):], "at": row.get("at")})
         elif "blocked" in row:
             turns.append({"kind": "blocked", "text": str(row["blocked"]), "at": row.get("at")})
         elif "accepted" in row:

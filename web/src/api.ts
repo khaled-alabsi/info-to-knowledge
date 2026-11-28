@@ -1250,7 +1250,7 @@ export type WorkerInputSegment =
   | { kind: "image"; frame: number | null; path: string | null };
 
 export interface WorkerTurn {
-  kind: "turn" | "result" | "blocked" | "accepted" | "compacted";
+  kind: "turn" | "result" | "blocked" | "host_failed" | "accepted" | "compacted";
   thinking?: string;
   said?: string;
   calls?: { name: string; args: unknown }[];
