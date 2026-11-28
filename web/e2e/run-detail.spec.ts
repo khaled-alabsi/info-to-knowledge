@@ -337,6 +337,42 @@ for (const size of SCREEN_WIDTHS) {
 }
 
 for (const size of SCREEN_WIDTHS) {
+  test(`phase 4's steps table scrolls to the running step and colours its row, on a ${size.width} px screen`, async ({ page, api }) => {
+    // The owner: "make it auto scroll to the running" step, "and make the running block to have special color"
+    await page.setViewportSize(size);
+    const steps = Array.from({ length: 20 }, (_, index) => ({ slug: `chapter-${String(index + 1).padStart(2, "0")}-text`,
+      stage: "chapters", step: `chapter ${index + 1} text`, status: index < 15 ? "accepted" : "waiting", calls: index < 15 ? 1 : 0,
+      seconds: index < 15 ? 60 : 0, prompt_tokens: index < 15 ? 1000 : 0, output_tokens: index < 15 ? 100 : 0,
+      tokens_per_second: index < 15 ? 50 : null, rejections: [] }));
+    api.answer("GET /runs/output/gateway-review/document-steps", { json: steps });
+    const base = RUN_DETAILS["gateway-review"];
+    const detail = { ...base, live_pids: [41], is_document_total_known: true,
+      phases: base.phases.map((phase) => ({ ...phase, status: phase.number < 4 ? "complete" : phase.number === 4 ? "running" : "not run" })),
+      document_stages: [{ name: "table of contents", counts: { accepted: 6 } },
+        { name: "chapters", counts: { accepted: 15, running: 1, waiting: 4 } }, { name: "final summary", counts: { waiting: 1 } }] };
+    api.answer("GET /runs/output/gateway-review/update", { json: { run: detail, offset: 0, text: "" } });
+    await openDoneRun(page);
+    const card = page.locator(".card.frames").filter({ hasText: "Writing the chapters" });
+    await card.getByRole("button", { name: /^show .* details$/ }).first().click();
+    const running = page.locator(".batch-history tr.running-step");
+    await expect(running).toHaveCount(1);
+    await expect(running).toContainText("chapter 16 text");
+    await expect(running).toContainText("running");
+    const box = page.locator(".batch-history .table-scroll");
+    await expect.poll(() => box.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    // the row lies inside the table's scrolled box, below its header
+    const rowTop = await running.evaluate((row) => row.getBoundingClientRect().top);
+    const boxRect = await box.evaluate((element) => element.getBoundingClientRect());
+    expect(rowTop).toBeGreaterThanOrEqual(boxRect.top);
+    expect(rowTop).toBeLessThan(boxRect.bottom);
+    const colour = await running.locator("td").nth(1).evaluate((cell) => getComputedStyle(cell).backgroundColor);
+    expect(colour).not.toBe("rgba(0, 0, 0, 0)");
+    await expectInsideScreen(page, box);
+    await page.locator(".batch-history").screenshot({ path: `../temp/document-bar-widths/running-${size.width}.png` });
+  });
+}
+
+for (const size of SCREEN_WIDTHS) {
   test(`phase 4's bar names what it counts and where the phase stands, on a ${size.width} px screen`, async ({ page, api }) => {
     // The owner, of "stage 2 of 3 · 5 in all" over "running 1 · waiting 3": "those stages and steps and 'waiting 3' are
     // so confusing, i don't know which is which"
@@ -605,7 +641,7 @@ for (const size of SCREEN_WIDTHS) {
       const fixText = "Fix: state the fact about the subject, and never describe the recording";
       api.answer("GET /runs/output/gateway-review/document-steps", { json: [
         { slug: "summary-draft", stage: "table of contents", step: "executive summary draft", status: "accepted", calls: 3,
-          seconds: 110, prompt_tokens: 90355, output_tokens: 6715,
+          seconds: 110, prompt_tokens: 90355, output_tokens: 6715, tokens_per_second: 54.6,
           rejections: [{ findings: [{ code: "DOCUMENT_BANNED_PHRASE", text: fixText }] },
             { findings: [{ code: "DOCUMENT_BANNED_PHRASE", text: fixText }] }] }] });
       const detail = { ...RUN_DETAILS["gateway-review"],
@@ -619,6 +655,9 @@ for (const size of SCREEN_WIDTHS) {
       await expect(cell).not.toContainText(fixText);
       await expectInsideScreen(page, page.locator(".batch-history .table-scroll"));
       if (size.width <= 640) await expect(page.locator(".batch-history td[data-label='Tokens in / out']")).toBeVisible();
+      // the owner asked for the step's token speed
+      await expect(page.locator(".batch-history td[data-label='Writing speed']")).toHaveText("55 tokens/s");
+      await page.locator(".batch-history").screenshot({ path: `../temp/document-bar-widths/steps-${size.width}.png` });
     });
 }
 

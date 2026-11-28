@@ -12,15 +12,21 @@ import Spinner from "./Spinner";
 // or a resume loses none of it; the phase 3 twin is BatchHistory.
 // `isLive`: while the run works, the first step not accepted is the one being worked on, as the bar above says;
 // `source`: the route of the phase's steps, phase 4's `document-steps` or phase 5's `review-steps`
+// A step's writing speed ("41 tokens/s"), from the calls whose host timed the writing; empty when none did
+function formatSpeed(step: DocumentStep): string {
+  return step.tokens_per_second ? `${Math.round(step.tokens_per_second)} tokens/s` : "";
+}
+
 // The table as markdown, one row per step, its rejections in the last cell, so it pastes whole into a chat or a note
 function formatStepsAsMarkdown(steps: DocumentStep[], rejectionCount: number): string {
-  const lines = [`| Stage | Step | Status | Calls | Took | Tokens in / out | Rejections (${rejectionCount}) |`,
-    "| --- | --- | --- | --- | --- | --- | --- |"];
+  const lines = [`| Stage | Step | Status | Calls | Took | Tokens in / out | Writing speed | Rejections (${rejectionCount}) |`,
+    "| --- | --- | --- | --- | --- | --- | --- | --- |"];
   for (const step of steps) {
     const rejections = step.rejections.map((rejection, number) => `${number + 1}: `
       + rejection.findings.map((finding) => `${finding.code} ${finding.text}`).join("; ")).join(" / ");
     lines.push("| " + [step.stage, step.step, step.status, String(step.calls), step.calls ? formatDuration(step.seconds) : "",
-      step.calls ? `${step.prompt_tokens.toLocaleString("en")} / ${step.output_tokens.toLocaleString("en")}` : "", rejections]
+      step.calls ? `${step.prompt_tokens.toLocaleString("en")} / ${step.output_tokens.toLocaleString("en")}` : "",
+      formatSpeed(step), rejections]
       .map(formatMarkdownCell).join(" | ") + " |");
   }
   return lines.join("\n");
@@ -62,6 +68,20 @@ export default function DocumentSteps({ runBase, refreshKey, isLive = false, sou
       .catch((problem) => showIfNewest(() => setError(describeError(problem))));
   }, [route, refreshKey]);
 
+  // the table scrolls to the running step's row each time another step starts running, never on every refresh, so a
+  // person reading another row is not pulled away (the owner: "make it auto scroll to the running" step)
+  const scrollBox = useRef<HTMLDivElement>(null);
+  const scrolledTo = useRef("");
+  const runningSlug = isLive ? steps?.find((step) => step.status !== "accepted")?.slug ?? "" : "";
+  useEffect(() => {
+    const box = scrollBox.current;
+    const row = box?.querySelector<HTMLElement>("tr.running-step");
+    if (!box || !row || scrolledTo.current === runningSlug) return;
+    scrolledTo.current = runningSlug;
+    const headHeight = box.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+    box.scrollTop = Math.max(0, row.offsetTop - headHeight);
+  }, [runningSlug]);
+
   if (error) return <p className="error">{error}</p>;
   if (!steps) return <Spinner />;
   if (!steps.length) return <p className="muted">No step has been asked yet.</p>;
@@ -81,16 +101,18 @@ export default function DocumentSteps({ runBase, refreshKey, isLive = false, sou
         </p>
         <CopyButton title="Copy the table as markdown" getText={() => formatStepsAsMarkdown(steps, rejectionCount)} />
       </div>
-      <div className="table-scroll">
+      <div className="table-scroll" ref={scrollBox}>
         <table className="document-steps">
           <thead>
-            <tr><th>Stage</th><th>Step</th><th>Status</th><th>Calls</th><th>Took</th><th>Tokens in / out</th><th>Rejections ({rejectionCount})</th></tr>
+            <tr><th>Stage</th><th>Step</th><th>Status</th><th>Calls</th><th>Took</th><th>Tokens in / out</th>
+              <th title="tokens the model wrote per second while writing, as its host timed it">Writing speed</th><th>Rejections ({rejectionCount})</th></tr>
           </thead>
           <tbody>
             {steps.map((step, index) => {
               const isFirst = index === 0 || steps[index - 1].stage !== step.stage;
               return (
-                <tr key={step.slug} className={[step.rejections.length ? "refused" : "", isFirst ? "batch-start" : ""].join(" ").trim()}>
+                <tr key={step.slug} className={[step.rejections.length ? "refused" : "", isFirst ? "batch-start" : "",
+                  step.slug === runningSlug ? "running-step" : ""].join(" ").trim()}>
                   <td data-label="Stage" className={isFirst ? "" : "empty-cell"}>{isFirst ? step.stage : ""}</td>
                   <td data-label="Step">{step.step}
                     {onOpenStep && step.rejections.length > 0 && (
@@ -103,7 +125,8 @@ export default function DocumentSteps({ runBase, refreshKey, isLive = false, sou
                   <td data-label="Status">{isLive && index === workedAt && step.status === "waiting" ? "running" : step.status}</td>
                   <td data-label="Calls">{step.calls}</td>
                   <td data-label="Took" className="nowrap">{step.calls ? formatDuration(step.seconds) : ""}</td>
-                  <td data-label="Tokens in / out" className="nowrap">{step.calls ? `${step.prompt_tokens.toLocaleString("en")} / ${step.output_tokens.toLocaleString("en")}` : ""}</td>
+                  <td data-label="Tokens in / out">{step.calls ? `${step.prompt_tokens.toLocaleString("en")} / ${step.output_tokens.toLocaleString("en")}` : ""}</td>
+                  <td data-label="Writing speed" className="nowrap">{formatSpeed(step)}</td>
                   <td data-label={`Rejections (${rejectionCount})`} className="wide-cell">
                     <span className={step.rejections.length ? "refused-count" : "muted"}>{step.rejections.length}</span>
                     {step.rejections.map((rejection, number) => (

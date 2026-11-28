@@ -1617,7 +1617,7 @@ summary.provider-set-head::-webkit-details-marker, summary.server-card-head::-we
 /* a step's result can name many frames: it wraps in its column, never widening the table past its box */
 /* phase 4's stage and step names wrap, so its seven columns fit beside the run's cards */
 .batch-history table.document-steps td:nth-child(-n+2) { white-space: normal; min-width: 70px; }
-.batch-history table.document-steps td.wide-cell { min-width: 110px; }
+.batch-history table.document-steps td.wide-cell, .batch-history table.document-steps th:last-child { min-width: 110px; }
 .batch-history table:not(.stage-table) td.wide-cell { min-width: 120px; white-space: normal; overflow-wrap: anywhere; }
 .batch-history th:last-child, .batch-history td:last-child { width: 100%; min-width: 140px; overflow-wrap: anywhere; }
 /* a fast run's table has no rejections: its result is the last column, and no column is held wider than its text */
@@ -1744,6 +1744,11 @@ summary.provider-set-head::-webkit-details-marker, summary.server-card-head::-we
 .batch-history tr.batch-start td { border-top: 2px solid var(--border-strong); }
 .batch-history tr:first-child td { border-top: none; }
 .batch-history tr.refused td { background: var(--warn-soft); }
+/* the step running now, in the accent colour with a bar on its left, over a refused row's colour (the owner: "make the
+   running block to have special color") */
+.batch-history tr.running-step, .batch-history tr.running-step td { background: var(--accent-soft); }
+.batch-history tr.running-step { box-shadow: inset 3px 0 0 var(--accent); }
+.batch-history tr.running-step td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .batch-history .rejection code { font-size: 11px; }
 .batch-history .refused-count { font-weight: 600; color: var(--warn); }
 

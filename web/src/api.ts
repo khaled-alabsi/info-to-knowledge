@@ -1225,6 +1225,8 @@ export interface DocumentStep {
   seconds: number;
   prompt_tokens: number;
   output_tokens: number;
+  // tokens written per second of writing, over the calls whose host timed it; null when none did
+  tokens_per_second?: number | null;
   rejections: { findings: { code: string; text: string }[] }[];
 }
 

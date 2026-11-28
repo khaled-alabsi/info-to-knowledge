@@ -52,20 +52,38 @@ _STAGE_REVIEW = "review"
 
 def _compute_call_totals(folder: Path,
                          phase: str = output_contract.FINALIZE_PHASE) -> dict[str, dict[str, float]]:
-    """Each follow-up's calls of `phase` over every run and resume of the folder: count, seconds and tokens."""
+    """Each follow-up's calls of `phase` over every run and resume of the folder: count, seconds and tokens, and the
+    tokens and seconds of the calls whose host said how long it spent writing (`timedOutputTokens`, `outputSeconds`)."""
 
     sums: dict[str, dict[str, float]] = {}
     for run_dir in sorted((folder / output_contract.RUNS_DIR_NAME).glob("*/")):
         for row in call_log_service.read_call_metrics(run_dir):
             if row.get("phase") != phase:
                 continue
-            total = sums.setdefault(str(row.get("slug")), {"calls": 0, "seconds": 0.0, "promptTokens": 0, "outputTokens": 0})
+            total = sums.setdefault(str(row.get("slug")), dict(_EMPTY_TOTAL))
             total["calls"] += 1
             total["seconds"] += float(row.get("durationS") or 0)
             total["promptTokens"] += int(row.get("promptTokens") or 0)
             total["outputTokens"] += int(row.get("outputTokens") or 0)
+            if row.get("outputDurationS") and row.get("outputTokens"):
+                total["timedOutputTokens"] += int(row["outputTokens"])
+                total["outputSeconds"] += float(row["outputDurationS"])
 
     return sums
+
+
+_EMPTY_TOTAL = {"calls": 0, "seconds": 0.0, "promptTokens": 0, "outputTokens": 0, "timedOutputTokens": 0,
+                "outputSeconds": 0.0}
+
+
+def _compute_writing_speed(total: dict[str, float]) -> float | None:
+    """Tokens the model wrote per second of its writing, over the calls whose host timed the writing; None when none
+    did. The owner asked for the step's token speed; a call's whole time also holds the reading of its prompt."""
+
+    if not total["outputSeconds"]:
+        return None
+
+    return round(total["timedOutputTokens"] / total["outputSeconds"], 1)
 
 
 def _is_rejected_submission(row: dict[str, Any],
@@ -102,17 +120,19 @@ def list_document_steps(folder: Path) -> list[dict[str, Any]]:
     fast_steps = (direct_draft_outline_service.list_steps(paths)
                   if video_workflow_service.resolve_workflow(folder) == video_workflow_vocabulary.DIRECT_DRAFT else [])
     if fast_steps:
-        return [{**step, "calls": 0, "seconds": 0.0, "prompt_tokens": 0, "output_tokens": 0, "rejections": []}
+        return [{**step, "calls": 0, "seconds": 0.0, "prompt_tokens": 0, "output_tokens": 0, "tokens_per_second": None,
+                 "rejections": []}
                 for step in fast_steps]
     steps = document_file_service.list_follow_up_steps(paths)
     sums, rejections = _compute_call_totals(folder), _list_rejections(folder)
     rows = []
     for slug, status in steps:
         stage, step = _describe_step(slug)
-        total = sums.get(slug, {"calls": 0, "seconds": 0.0, "promptTokens": 0, "outputTokens": 0})
+        total = sums.get(slug, _EMPTY_TOTAL)
         rows.append({"slug": slug, "stage": stage, "step": step, "status": status, "calls": int(total["calls"]),
                      "seconds": round(total["seconds"], 1), "prompt_tokens": int(total["promptTokens"]),
-                     "output_tokens": int(total["outputTokens"]), "rejections": rejections.get(slug, [])})
+                     "output_tokens": int(total["outputTokens"]), "tokens_per_second": _compute_writing_speed(total),
+                     "rejections": rejections.get(slug, [])})
 
     return rows
 
@@ -155,10 +175,10 @@ def list_review_steps(folder: Path) -> list[dict[str, Any]]:
     rejections = _list_rejections(folder, output_contract.REVIEW_CONVERSATION_LOG)
     rows = []
     for slug, status in _list_review_follow_ups(folder):
-        total = sums.get(slug, {"calls": 0, "seconds": 0.0, "promptTokens": 0, "outputTokens": 0})
+        total = sums.get(slug, _EMPTY_TOTAL)
         rows.append({"slug": slug, "stage": _STAGE_REVIEW, "step": slug.replace("-", " "), "status": status,
                      "calls": int(total["calls"]), "seconds": round(total["seconds"], 1),
                      "prompt_tokens": int(total["promptTokens"]), "output_tokens": int(total["outputTokens"]),
-                     "rejections": rejections.get(slug, [])})
+                     "tokens_per_second": _compute_writing_speed(total), "rejections": rejections.get(slug, [])})
 
     return rows

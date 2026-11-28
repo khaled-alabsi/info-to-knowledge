@@ -11,7 +11,7 @@ describe("DocumentSteps", () => {
     installServer({
       [`GET /api${RUN_BASE}/document-steps`]: [
         { slug: "executive-summary-draft", stage: "table of contents", step: "executive summary draft", status: "accepted",
-          calls: 1, seconds: 120, prompt_tokens: 23000, output_tokens: 2500, rejections: [] },
+          calls: 1, seconds: 120, prompt_tokens: 23000, output_tokens: 2500, tokens_per_second: 41.4, rejections: [] },
         { slug: "parts", stage: "table of contents", step: "agenda", status: "accepted", calls: 2, seconds: 300,
           prompt_tokens: 60000, output_tokens: 5000,
           rejections: [{ findings: [{ code: "AGENDA_POINT_EMPTY", text: "point 2 holds nothing" }] }] },
@@ -23,6 +23,11 @@ describe("DocumentSteps", () => {
     const rows = (await screen.findAllByRole("row")).slice(1);
     expect(within(rows[0]).getByText("table of contents")).toBeInTheDocument();
     expect(within(rows[0]).getByText("23,000 / 2,500")).toBeInTheDocument();
+    // the owner asked for the step's token speed; a step whose host timed no writing shows none
+    expect(within(rows[0]).getByText("41 tokens/s")).toBeInTheDocument();
+    expect(within(rows[1]).queryByText(/tokens\/s/)).not.toBeInTheDocument();
+    // a done run's table marks no row as running
+    expect(document.querySelector("tr.running-step")).toBeNull();
     expect(within(rows[1]).queryByText("table of contents")).not.toBeInTheDocument();
     expect(within(rows[1]).getByText("AGENDA_POINT_EMPTY")).toBeInTheDocument();
     // the reason's name alone in the cell, its fix text kept for Copy (the owner: the long text is "too big and not needed")
@@ -67,8 +72,8 @@ describe("DocumentSteps", () => {
     render(<DocumentSteps runBase={RUN_BASE} refreshKey="" />);
     await user.click(await screen.findByRole("button", { name: "Copy" }));
     const copied = await navigator.clipboard.readText();
-    expect(copied.split("\n")[0]).toBe("| Stage | Step | Status | Calls | Took | Tokens in / out | Rejections (1) |");
-    expect(copied).toContain("| table of contents | agenda | accepted | 2 | 5m 00s | 60,000 / 5,000 | 1: AGENDA_POINT_EMPTY point 2 holds nothing |");
+    expect(copied.split("\n")[0]).toBe("| Stage | Step | Status | Calls | Took | Tokens in / out | Writing speed | Rejections (1) |");
+    expect(copied).toContain("| table of contents | agenda | accepted | 2 | 5m 00s | 60,000 / 5,000 |  | 1: AGENDA_POINT_EMPTY point 2 holds nothing |");
   });
 
   it("opens the attempt a rejected row names", async () => {

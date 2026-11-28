@@ -2273,7 +2273,8 @@ def test_the_document_writing_card_lists_every_phase_4_step_with_its_calls_and_r
     call_log_service.append_call_metrics(run / "logs" / "a", {"phase": "finalize", "slug": "parts", "durationS": 20.0,
                                                               "promptTokens": 100, "outputTokens": 10})
     call_log_service.append_call_metrics(run / "logs" / "b", {"phase": "finalize", "slug": "parts", "durationS": 30.0,
-                                                              "promptTokens": 200, "outputTokens": 20})
+                                                              "promptTokens": 200, "outputTokens": 20,
+                                                              "outputDurationS": 0.5})
     call_log_service.append_call_metrics(run / "logs" / "b", {"phase": "frames_preparing", "slug": "parts", "durationS": 99.0})
     (writing / "logs" / "conversation.jsonl").write_text("\n".join(json_module.dumps(row) for row in [
         {"followUp": "parts", "tool": "submit_agenda", "result": "Rejected.\n- AGENDA_POINT_EMPTY: point 2 holds nothing"},
@@ -2285,6 +2286,10 @@ def test_the_document_writing_card_lists_every_phase_4_step_with_its_calls_and_r
                   and steps[document_file_service.SUMMARY_SLUG]["step"] == "final summary and title", str(steps))
     harness.check("a step's calls over every run and resume, phase 4's only", (steps["parts"]["calls"], steps["parts"]["seconds"],
                   steps["parts"]["prompt_tokens"], steps["parts"]["output_tokens"]) == (2, 50.0, 300, 30), str(steps["parts"]))
+    # the owner asked for the step's token speed: only the call its host timed counts, 20 tokens in 0.5 s of writing
+    harness.check("the writing speed counts only the calls whose writing was timed",
+                  steps["parts"]["tokens_per_second"] == 40.0
+                  and steps["executive-summary-draft"]["tokens_per_second"] is None, str(steps["parts"]))
     harness.check("each refused answer with its findings; a read is never one",
                   steps["parts"]["rejections"] == [{"findings": [{"code": "AGENDA_POINT_EMPTY", "text": "point 2 holds nothing"}]}],
                   str(steps["parts"]["rejections"]))
