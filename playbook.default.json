@@ -66,6 +66,8 @@
       "frameWidth": 1280,
       "lastSectionChars": 6000,
       "firstLineChars": 240,
+      "isPictureCutByProgram": true,
+      "isThinkingOn": false,
       "picturesPerConversation": 5,
       "pictureCalls": 16,
       "outlineCalls": 4
