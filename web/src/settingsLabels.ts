@@ -189,7 +189,11 @@ export const SETTING_LABELS: Record<string, SettingLabel> = {
   "video.directDraft.frameWidth": { label: "Frame width when writing (pixels)", help: "Frames are sent to the writer at this width." },
   "video.directDraft.lastSectionChars": { label: "Earlier text shown (characters)", help: "How much of the draft's last section each batch is shown, so long sections do not slow every call." },
   "video.directDraft.firstLineChars": { label: "Section start shown (characters)", help: "How much of each section's start the writer reads beside its heading." },
-  "video.directDraft.outlineCalls": { label: "Most outline calls", help: "The most calls the outline conversation may make, including every look, cut and mark on a frame." },
+  "video.directDraft.outlineCalls": { label: "Most title and summary calls", help: "The most calls the last step may make to write the document's title, summary and agenda." },
+  "video.directDraft.isPictureCutByProgram": { label: "Pictures placed without a model", help: "Each picture is its frame's whole screen area, with no model call. Off, the model cuts the part each picture names, which is slower." },
+  "video.directDraft.isThinkingOn": { label: "Document reshaping thinks", help: "Whether the model thinks before it cuts pictures and writes the title, summary and agenda. Off is faster." },
+  "video.directDraft.picturesPerConversation": { label: "Pictures per conversation", help: "How many pictures the model cuts in one conversation, when the model cuts them." },
+  "video.directDraft.pictureCalls": { label: "Most calls per picture conversation", help: "The most calls one picture conversation may make, each look, cut and mark counted." },
 
   // Document
   "document.chunkEntries": { label: "Notes per outline call", help: "How many consecutive notes one outline call sorts into topics." },
