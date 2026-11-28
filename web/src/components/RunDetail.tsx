@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { buildDownloadUrl, buildVersionsDownloadUrl, buildRunBase, saveRunDisplayName, buildRunPath, describeDocumentPass, describeError, describePdfChoice, describePdfMode, formatDateTime, formatDuration,
-  formatPhaseTitle, formatRunState, formatSize, isSameName, NO_SELECTION, PDF_MODES, queueJobs, saveRunSpeed, saveRunTags, sendFile, sendJson } from "../api";
+  formatPhaseTitle, formatRunState, formatSize, isSameName, NO_SELECTION, PDF_MODES, queueJobs, saveRunProviderSet, saveRunSpeed, saveRunTags, sendFile, sendJson } from "../api";
 import type { CommandOutput, Job, Phase, PhaseSelection, RecordingCompression, RunDetail as Detail, RunSignal, RunSummary } from "../api";
 import { sendJobAction } from "../jobs";
 import { useUpdateStream } from "../useUpdateStream";
@@ -23,7 +23,7 @@ import ResetDialog from "./ResetDialog";
 import type { ResetKind } from "./ResetDialog";
 import { DocumentPassPanel, isProfileGone, useIngestingProfiles, usePhaseModels, useRunDefaults, useSettingsProfiles }
   from "./RunChoices";
-import { ProviderSetChoice, nameProviderSet, useProviderSets } from "./ProviderSetChoice";
+import { ProviderSetChoice, ProviderSetPillChoice, nameProviderSet, useProviderSets } from "./ProviderSetChoice";
 import WorkflowSpeedChoice, { describeSpeed, readSpeedWorkflow } from "./WorkflowSpeedChoice";
 import { nameSpeedPreset } from "../speed";
 import { chooseProgress, describeUnit, listStages } from "./runProgress";
@@ -844,8 +844,17 @@ export default function RunDetail({
           {/* the provider set the run is on, and its machine: its own choice, else the default set, which a run that
               never chose one is on (the owner saw no provider set on such a run) */}
           {(detail?.provider_set || providerSets) && (
-            <span className="pill profile" title="the provider set: the models and hosts this run's next phases call">
-              Provider set: {nameProviderSet(providerSets?.sets.find((entry) => entry.name === (detail?.provider_set || providerSets.default_set))
+            <span className="pill profile speed-pill" title={isLive ? "the provider set: stop the run to change it"
+              : "the provider set: the models and hosts this run's next phases call"}>
+              Provider set: {!isLive && providerSets && providerSets.sets.length > 1 ? (
+                <ProviderSetPillChoice sets={providerSets} value={ownSet} onChange={(next) => {
+                  // kept in the run's folder at once, and a job of it that waits or holds the queue moves with it
+                  saveRunProviderSet(base, next).then(() => {
+                    setResumeSet(null);
+                    onChanged();
+                  }).catch((error) => reportFailure("the provider set was not changed", error));
+                }} />
+              ) : nameProviderSet(providerSets?.sets.find((entry) => entry.name === (detail?.provider_set || providerSets.default_set))
                 ?? { name: detail?.provider_set || providerSets?.default_set || "default" })}
             </span>
           )}
@@ -957,19 +966,25 @@ export default function RunDetail({
             )}
           </>
         )}
+        {/* each job of the run is one row, its state and its own buttons together: side by side, a queued job's
+            buttons and a blocked job's state wrapped into one another (the owner: "fix this layout") */}
         {waitingJob && !isLive && (
-          <>
+          <div className="job-line">
             <span className="state-note"><span className="dot queued" /> Queued as job {waitingJob.job_id}</span>
             <button className="btn" onClick={() => void actOnJob(waitingJob, "cancel")}><Icon name="x" /> Take off the queue</button>
-          </>
+          </div>
         )}
         {retryingJob?.status === "retrying" && !isLive && (
           <button className="btn" onClick={() => void actOnJob(retryingJob, "cancel")} title="no more retries">
             <Icon name="x" /> Take off the queue
           </button>
         )}
-        {openJob && <JobFailureControls job={openJob} onChanged={onChanged} onMessage={onMessage}
-          holdItem={isLive ? null : holdItem} />}
+        {openJob && (
+          <div className="job-line">
+            <JobFailureControls job={openJob} onChanged={onChanged} onMessage={onMessage}
+              holdItem={isLive ? null : holdItem} isJobNamed={Boolean(waitingJob) && openJob !== waitingJob} />
+          </div>
+        )}
         {canStart && blockedPhase && (
           <button className="btn primary" onClick={() => { setUnblockSet(detail?.provider_set ?? ""); setIsUnblockOpen(true); }}
             title="opens a window: you choose whether the run goes on now, and on which provider set; nothing runs before that">

@@ -1335,6 +1335,11 @@ export function saveRunSpeed(runBase: string, preset: string, changes: Record<st
   return sendJson<RunSpeed>(`${runBase}/speed`, { speed_preset: preset, speed_settings: changes });
 }
 
+// Gives a run that is not running another provider set; a job of it that waits or holds the queue moves with it
+export function saveRunProviderSet(runBase: string, providerSet: string): Promise<{ provider_set: string }> {
+  return sendJson<{ provider_set: string }>(`${runBase}/provider-set`, { provider_set: providerSet });
+}
+
 // Saves one setting in both default settings files, or in a profile's file; the answer says what was written, or why not
 export function saveSetting(key: string, newValue: unknown, profile: string, keyParts?: string[]): Promise<CommandOutput> {
   return putJson<CommandOutput>("/settings", { key, new_value: newValue, profile, key_parts: keyParts ?? null });

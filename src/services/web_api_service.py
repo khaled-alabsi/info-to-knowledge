@@ -363,17 +363,18 @@ def _check_provider_set_free_to_choose(items: list[JobItemRequest],
 def set_run_provider_set(root: str,
                        name: str,
                        body: ProviderSetRequest) -> dict:
-    """Give a run that is not running another provider set; its next phases go on with it. 409 while a job of the run
-    waits, runs or holds the queue, since that job is already on a set."""
+    """Give a run that is not running another provider set; its next phases go on with it, and so does a job of it that
+    waits or holds the queue. 409 while a job of the run runs, since that job is already on its set."""
 
     _check_provider_set_name(body.provider_set)
     folder = _resolve_folder(root, name)
     held = _find_job_holding_folder(folder)
-    if held is not None:
-        raise HTTPException(status_code=409, detail=f"{name} has a {held.status} job: cancel it or let it end before "
-                                                    "choosing another provider set")
+    if held is not None and held.status == run_job.JOB_RUNNING:
+        raise HTTPException(status_code=409, detail=f"{name} has a running job: stop it before choosing another "
+                                                    "provider set")
     name_in_force = body.provider_set or job_queue_service.read_default_provider_set()
     run_provider_set_service.write_chosen_provider_set(folder, name_in_force)
+    job_queue_service.move_jobs_to_provider_set(job_queue_service.QUEUE_DIR, folder, name_in_force)
 
     return {"provider_set": name_in_force}
 

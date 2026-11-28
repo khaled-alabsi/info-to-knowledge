@@ -41,11 +41,13 @@ export function useHoldQueueItem(job: Job | null, onChanged: () => void, onMessa
 
 // What a failed job shows in a toolbar of the detail view: which retry it is on, and Retry and Skip while it holds the
 // queue. `holdItem`, when given, is drawn as a menu of its own; a view with a Control menu puts it there instead.
-export default function JobFailureControls({ job, onChanged, onMessage, holdItem }: {
+export default function JobFailureControls({ job, onChanged, onMessage, holdItem, isJobNamed = false }: {
   job: Job;
   onChanged: () => void;
   onMessage: Report;
   holdItem?: MenuItem | null;
+  // the line names its job, where another job of the run is shown beside it ("Job 5115dd86 failed 2 tries")
+  isJobNamed?: boolean;
 }) {
   const act = async (send: () => Promise<string>) => {
     try {
@@ -62,7 +64,8 @@ export default function JobFailureControls({ job, onChanged, onMessage, holdItem
     <>
       {retry && (
         <span className="state-note" title="a failed job runs again with --resume before any other job">
-          <span className={`dot ${job.status}`} /> {job.status === "blocked" ? `${retry}: the queue holds` : retry}
+          <span className={`dot ${job.status}`} /> {isJobNamed ? `Job ${job.job_id} ` : ""}
+          {job.status === "blocked" ? `${retry}: the queue holds` : retry}
         </span>
       )}
       {job.status === "blocked" && (

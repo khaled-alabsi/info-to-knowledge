@@ -134,6 +134,39 @@ def move_jobs_to_folder(queue_dir: Path,
     return len(moved)
 
 
+def move_jobs_to_provider_set(queue_dir: Path,
+                              root: Path,
+                              provider_set: str) -> int:
+    """Every job of the run folder `root` that will still run (queued, waiting for its retry, holding the queue) put on
+    `provider_set`, in its request and its command; how many were moved. A stopped run held by its blocked job could
+    not be given another set (the owner: "it should be changeable on stop")."""
+
+    folder = Path(root).resolve()
+    with _lock:
+        jobs = _load_jobs(queue_dir)
+        moved = [job for job in jobs if job.status in (run_job.JOB_QUEUED, run_job.JOB_RETRYING, run_job.JOB_BLOCKED)
+                 and Path(job.request.output_root).resolve() == folder]
+        for job in moved:
+            job.request = replace(job.request, provider_set=provider_set)
+            job.command = _move_provider_set_argument(job.command, provider_set)
+        if moved:
+            _save_jobs(queue_dir, jobs)
+    _wake.set()
+
+    return len(moved)
+
+
+def _move_provider_set_argument(command: list[str],
+                                provider_set: str) -> list[str]:
+    """`command` with its `--provider-set` naming `provider_set`, added when it named none."""
+
+    if "--provider-set" not in command[:-1]:
+        return [*command, "--provider-set", provider_set]
+    at = command.index("--provider-set") + 1
+
+    return [*command[:at], provider_set, *command[at + 1:]]
+
+
 def _move_output_argument(command: list[str],
                           new_root: Path) -> list[str]:
     """`command` with the folder after its `--output` replaced by `new_root`."""

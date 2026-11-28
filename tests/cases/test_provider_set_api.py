@@ -4,6 +4,7 @@ already held by a job on another set refused with 409, and a set given to a run 
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -122,7 +123,7 @@ def test_a_run_held_by_a_job_on_another_set_is_refused_with_the_reason():
                   str((again_same, no_choice)))
 
 
-def test_a_run_that_is_not_running_is_given_another_set_and_one_with_a_job_is_not():
+def test_a_run_that_is_not_running_is_given_another_set_and_one_with_a_running_job_is_not():
     root = Path(tempfile.mkdtemp())
     folder = root / "run"
     folder.mkdir()
@@ -133,11 +134,47 @@ def test_a_run_that_is_not_running_is_given_another_set_and_one_with_a_job_is_no
         set_pc = web_api_service.set_run_provider_set("r", "run", ProviderSetRequest(provider_set="second-host"))
         kept = run_provider_set_service.read_chosen_provider_set(folder)
         unknown = _refusal(lambda: web_api_service.set_run_provider_set("r", "run", ProviderSetRequest(provider_set="spare")))
-        job_queue_service.queue_jobs(job_queue_service.QUEUE_DIR, [RunJobRequest(video=Path("/in/a.mp4"), output_root=folder)])
+        job = job_queue_service.queue_jobs(job_queue_service.QUEUE_DIR, [RunJobRequest(video=Path("/in/a.mp4"), output_root=folder)])[0]
+        jobs = job_queue_service._load_jobs(job_queue_service.QUEUE_DIR)
+        # a running job whose process is gone is marked lost: this process stands in for its run
+        jobs[0].status, jobs[0].pid = run_job.JOB_RUNNING, os.getpid()
+        job_queue_service._save_jobs(job_queue_service.QUEUE_DIR, jobs)
         held = _refusal(lambda: web_api_service.set_run_provider_set("r", "run", ProviderSetRequest(provider_set="Mac")))
     finally:
         web_api_service._resolve_folder = saved
         _give_back(previous)
     harness.check("the folder keeps the set", set_pc == {"provider_set": "second-host"} and kept == "second-host", f"{set_pc} {kept}")
     harness.check("an unknown set is 400", unknown[0] == 400, str(unknown))
-    harness.check("a run with a queued job is 409", held[0] == 409 and "cancel it" in held[1], str(held))
+    harness.check("a run with a running job is 409", held[0] == 409 and "stop it" in held[1], f"{held} {job.job_id}")
+
+
+def test_a_stopped_run_held_by_its_blocked_job_is_given_another_set_and_the_job_moves_with_it_defect():
+    # Defect: a run stopped with its job holding the queue (failed 2 tries) could not be given another provider set: the
+    # change was refused while any job held it. Fix: a waiting or blocked job moves onto the new set, request and command.
+    root = Path(tempfile.mkdtemp())
+    folder = root / "run"
+    folder.mkdir()
+    previous = _use(root)
+    saved = web_api_service._resolve_folder
+    web_api_service._resolve_folder = lambda root_name, name: folder
+    try:
+        queue = job_queue_service.QUEUE_DIR
+        job_queue_service.queue_jobs(queue, [RunJobRequest(video=Path("/in/a.mp4"), output_root=folder,
+                                                           provider_set="second-host", is_resuming=True)])
+        jobs = job_queue_service._load_jobs(queue)
+        jobs[0].status = run_job.JOB_BLOCKED
+        job_queue_service._save_jobs(queue, jobs)
+        answer = _refusal(lambda: web_api_service.set_run_provider_set("r", "run", ProviderSetRequest(provider_set="Mac")))
+        moved = job_queue_service._load_jobs(queue)[0]
+        kept = run_provider_set_service.read_chosen_provider_set(folder)
+    finally:
+        web_api_service._resolve_folder = saved
+        _give_back(previous)
+    harness.check("the change is not refused", answer == (0, ""), str(answer))
+    harness.check("the folder keeps the new set", kept == "Mac", kept)
+    harness.check("the blocked job is on the new set", moved.request.provider_set == "Mac"
+                  and moved.command.count("--provider-set") == 1
+                  and moved.command[moved.command.index("--provider-set") + 1] == "Mac", str(moved.command))
+    harness.check("the job still holds the queue", moved.status == run_job.JOB_BLOCKED, moved.status)
+    harness.check("its lane is the new set's", job_queue_service.read_job_provider_set(moved, "default") == "Mac",
+                  job_queue_service.read_job_provider_set(moved, "default"))

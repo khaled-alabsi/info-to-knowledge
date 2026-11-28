@@ -642,6 +642,8 @@ button.pill.link:hover { filter: brightness(0.95); text-decoration: underline; }
 /* the status pills sit under the title, so the run's name keeps the header's width */
 .head-pills { order: 3; width: 100%; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-start; padding-left: var(--title-indent); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* one job of the run a row: its state and its own buttons together, never wrapped into another job's */
+.toolbar > .job-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
 /* The row under a detail view's header starts where its title starts, past the back button */
 .detail-head + .toolbar, .detail-head + .settings-note + .toolbar { padding-left: var(--title-indent); margin-top: 4px; }
 .state-note { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--muted); font-size: 13px; margin-right: 4px; }

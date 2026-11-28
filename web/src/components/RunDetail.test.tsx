@@ -253,7 +253,20 @@ describe("RunDetail action bar", () => {
     installServer({ "GET /api/provider-sets": PROVIDER_SETS });
     renderRun();
     sendUpdate({});
-    expect(await screen.findByText("Provider set: default · main machine")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "provider set: default · main machine" })).toBeInTheDocument();
+  });
+
+  it("a stopped run's provider set is changed from its pill, and kept in its folder defect", async () => {
+    // Defect: a stopped run's Provider set pill could not be changed; only the Resume arrow's menu offered a set, and the
+    // page showed no Resume while a failed job held the queue. Fix: the pill is a menu once the run is stopped.
+    const calls = installServer({ "GET /api/provider-sets": PROVIDER_SETS,
+      [`POST ${RUN_BASE}/provider-set`]: { provider_set: "gpu-box" } });
+    renderRun();
+    sendUpdate({});
+    await userEvent.click(await screen.findByRole("button", { name: "provider set: default · main machine" }));
+    await userEvent.click(screen.getByRole("radio", { name: /gpu-box/ }));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url === `${RUN_BASE}/provider-set`
+      && JSON.stringify(call.body) === JSON.stringify({ provider_set: "gpu-box" }))).toBe(true));
   });
 
   it("a set on the machine of its own name says its name once defect", async () => {
