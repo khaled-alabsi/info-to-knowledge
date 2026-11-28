@@ -146,6 +146,23 @@ def test_a_job_with_a_speed_names_it_on_its_run_line_and_keeps_it_in_its_folder_
                   and (run_speed_service.read_chosen_speed(run) or {}).get("preset") == "fast", by_full_path.text[:200])
 
 
+def test_a_run_kept_under_its_preset_s_name_before_changes_were_kept_apart_reads_as_that_preset_defect():
+    # The defect: a run started as Fast, kept with its values and no list of changes, read "Speed: Custom" once Fast's
+    # frames per call changed. The fix: such a record named after its preset is read with no change by hand.
+    folder = Path(tempfile.mkdtemp())
+    old_fast = {**config.settings.speed_presets["fast"], "framesProcessing.framesPerCall": 3}
+    (folder / output_contract.RUN_SPEED_FILE).write_text(
+        json.dumps({"preset": "fast", "values": old_fast, "name": "fast"}), encoding="utf-8")
+    kept = run_speed_service.read_chosen_speed(folder) or {}
+    harness.check("the record is read with no change by hand", kept.get("changes") == {}, json.dumps(kept))
+    harness.check("its next start takes Fast's values of now",
+                  run_speed_service.list_speed_values(kept) == config.settings.speed_presets["fast"])
+    (folder / output_contract.RUN_SPEED_FILE).write_text(
+        json.dumps({"preset": "fast", "values": old_fast, "name": "custom"}), encoding="utf-8")
+    harness.check("a record named custom keeps the values it stored",
+                  "changes" not in (run_speed_service.read_chosen_speed(folder) or {}))
+
+
 def test_a_run_kept_as_balanced_with_no_change_by_hand_runs_with_balanced_s_values_of_now_defect():
     # The defect: a run chosen as Balanced showed "Speed: Custom", since its folder held an old copy of every Balanced
     # value (review on) and the page and the next start both took the old copy over Balanced as it is now. The fix: the

@@ -28,8 +28,16 @@ def read_chosen_speed(folder: Path) -> dict | None:
     """`{"preset", "values"}` as the run folder keeps it, None when nobody chose one."""
 
     path = folder / output_contract.RUN_SPEED_FILE
+    if not path.is_file():
+        return None
+    speed = json_store_utils.read_json(path)
+    # a speed kept before the changes by hand were kept apart, and named after its preset, had none: every reader then
+    # takes the preset as it is now, so a preset edited later neither turns the run "custom" on the page nor leaves it
+    # on the preset's old values (a run started as Fast with 8 frames a call read "Custom" once Fast took 12)
+    if "changes" not in speed and speed.get("name") == speed.get("preset"):
+        speed = {**speed, "changes": {}}
 
-    return json_store_utils.read_json(path) if path.is_file() else None
+    return speed
 
 
 def _name_speed(preset: str,
