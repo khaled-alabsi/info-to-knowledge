@@ -41,13 +41,16 @@ export function useHoldQueueItem(job: Job | null, onChanged: () => void, onMessa
 
 // What a failed job shows in a toolbar of the detail view: which retry it is on, and Retry and Skip while it holds the
 // queue. `holdItem`, when given, is drawn as a menu of its own; a view with a Control menu puts it there instead.
-export default function JobFailureControls({ job, onChanged, onMessage, holdItem, isJobNamed = false }: {
+export default function JobFailureControls({ job, onChanged, onMessage, holdItem, isJobNamed = false,
+  isRetryNamedResume = false }: {
   job: Job;
   onChanged: () => void;
   onMessage: Report;
   holdItem?: MenuItem | null;
   // the line names its job, where another job of the run is shown beside it ("Job 5115dd86 failed 2 tries")
   isJobNamed?: boolean;
+  // the run's own page names the retry Resume, which it is: an interrupted run showed Retry and no Resume (the owner)
+  isRetryNamedResume?: boolean;
 }) {
   const act = async (send: () => Promise<string>) => {
     try {
@@ -71,8 +74,9 @@ export default function JobFailureControls({ job, onChanged, onMessage, holdItem
       {job.status === "blocked" && (
         <>
           <button className="btn primary" onClick={() => void act(() => sendJobAction(job, "retry"))}
-            title="run it once more, with --resume, before any other job">
-            <Icon name="refresh" /> Retry
+            title={isRetryNamedResume ? "goes on from where the run stopped, on the provider set its pill shows, before any other job"
+              : "run it once more, with --resume, before any other job"}>
+            {isRetryNamedResume ? <><Icon name="play" /> Resume</> : <><Icon name="refresh" /> Retry</>}
           </button>
           <button className="btn" onClick={() => void act(() => sendJobAction(job, "skip"))}
             title="let it go as failed, so the next job starts">

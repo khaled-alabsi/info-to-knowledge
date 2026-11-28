@@ -191,11 +191,23 @@ describe("RunDetail action bar", () => {
     sendUpdate({ live_pids: [1] });
     await userEvent.click(screen.getByRole("button", { name: "Control" }));
     const item = screen.getByRole("menuitem", { name: /Interrupt and pause/ });
-    expect(item).toHaveTextContent("stops it now; its machine starts nothing else until you press Retry");
+    expect(item).toHaveTextContent("stops it now; its machine starts nothing else until you press Resume");
     await userEvent.click(item);
     expect(calls.at(-1)).toEqual({ method: "POST", url: "/api/jobs/job-8/interrupt-and-pause", body: {} });
     expect(onMessage).toHaveBeenLastCalledWith(
-      "Job job-8: interrupted and paused: its machine starts no other job until you press Retry");
+      "Job job-8: interrupted and paused: its machine starts no other job until you resume it");
+  });
+
+  it("an interrupted run held by its job shows Resume, never Retry defect", async () => {
+    // Defect: an interrupted run whose job held the queue showed Retry and no Resume (the owner). Fix: on the run's own
+    // page the held job's button is Resume, which goes on with --resume before any other job.
+    const blocked = makeJob({ job_id: "job-9", status: "blocked", attempt: 2 }, { output_root: makeRun().folder });
+    const calls = installServer({ "POST /api/jobs/job-9/retry": makeJob({ job_id: "job-9", status: "retrying" }) });
+    renderRun({ jobs: [blocked] });
+    sendUpdate({});
+    await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(calls.at(-1)).toEqual({ method: "POST", url: "/api/jobs/job-9/retry", body: {} });
   });
 
   it("waiting in the queue: names the job and offers to take it off the queue, and its choice for a failure", () => {

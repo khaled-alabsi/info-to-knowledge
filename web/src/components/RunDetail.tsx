@@ -952,7 +952,7 @@ export default function RunDetail({
                 onSelect: () => void signal("stop") },
               // both stop the run at once, as Ctrl-C; one lets its machine's next job start, the other holds it until Retry
               // (the owner: "I want interrupt and pause")
-              { label: "Interrupt and pause", hint: runningJob ? "stops it now; its machine starts nothing else until you press Retry"
+              { label: "Interrupt and pause", hint: runningJob ? "stops it now; its machine starts nothing else until you press Resume"
                 : "only for a run started from this page",
                 icon: "pause", isDanger: true, isDisabled: !runningJob,
                 onSelect: () => { if (runningJob) void actOnJob(runningJob, "interrupt-and-pause"); } },
@@ -982,7 +982,8 @@ export default function RunDetail({
         {openJob && (
           <div className="job-line">
             <JobFailureControls job={openJob} onChanged={onChanged} onMessage={onMessage}
-              holdItem={isLive ? null : holdItem} isJobNamed={Boolean(waitingJob) && openJob !== waitingJob} />
+              holdItem={isLive ? null : holdItem} isJobNamed={Boolean(waitingJob) && openJob !== waitingJob}
+              isRetryNamedResume />
           </div>
         )}
         {canStart && blockedPhase && (

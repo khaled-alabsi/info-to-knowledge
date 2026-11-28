@@ -148,7 +148,7 @@ export function countJobsAhead(jobs: Job[]): number {
 const ACTION_WORDS = {
   cancel: "taken off the queue",
   interrupt: "interrupted, the next job starts",
-  "interrupt-and-pause": "interrupted and paused: its machine starts no other job until you press Retry",
+  "interrupt-and-pause": "interrupted and paused: its machine starts no other job until you resume it",
   retry: "runs again before any other job",
   skip: "skipped, the next job starts",
 };
