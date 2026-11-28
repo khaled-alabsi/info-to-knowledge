@@ -35,6 +35,15 @@ function describePauseLength(minutes: number): string {
   if (minutes < 60) return `${minutes} minutes`;
   return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
 }
+// The top bar's count of live runs: a paused one is counted apart, never as running ("1 running · 1 paused"); a run held
+// at its pause read as "1 running" (the owner)
+export function describeLiveCount(liveRuns: RunSummary[]): string {
+  const paused = liveRuns.filter((run) => run.pause).length;
+  const running = liveRuns.length - paused;
+  const parts = [running ? `${running} running` : "", paused ? `${paused} paused` : ""].filter(Boolean);
+
+  return parts.join(" · ") || "0 running";
+}
 interface QueuePause {
   until: string;
   is_until_resumed: boolean;
@@ -441,12 +450,13 @@ export default function App({ account = null, onSignOut }: { account?: Account |
                   picks the run (it once opened whichever came first), then Pause all and Stop all for every run at
                   once (the owner: "buttons in the UI: kill all or stop all, pause all") */}
               {liveRun ? (
-                <Menu label={<><span className="dot running" /> {liveRuns.length} running</>}
+                <Menu label={<><span className="dot running" /> {describeLiveCount(liveRuns)}</>}
                   variant="ghost stat stat-link" title="open a running run, or pause or stop them all"
                   items={[
                     ...liveRuns.map((run) => ({
                       label: run.display_name || run.name, icon: "eye", group: "Open a run",
-                      hint: [run.live_phase ? `phase ${run.live_phase}` : "", `provider set ${run.provider_set || "default"}`]
+                      hint: [run.pause || "", run.live_phase ? `phase ${run.live_phase}` : "",
+                        `provider set ${run.provider_set || "default"}`]
                         .filter(Boolean).join(" · "),
                       onSelect: () => {
                         if (isSettingsOpen) closeSettings();

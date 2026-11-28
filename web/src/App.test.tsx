@@ -1,7 +1,20 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import App from "./App";
+import App, { describeLiveCount } from "./App";
+
+describe("the top bar's count of live runs", () => {
+  it("counts a paused run apart, never as running defect", () => {
+    // A run held at its pause read "1 running" in the top bar
+    // A paused run is now counted as paused
+    const running = makeRun({ name: "a", is_live: true });
+    const paused = makeRun({ name: "b", is_live: true, pause: "paused" });
+
+    expect(describeLiveCount([paused])).toBe("1 paused");
+    expect(describeLiveCount([running, paused])).toBe("1 running · 1 paused");
+    expect(describeLiveCount([running])).toBe("1 running");
+  });
+});
 import type { InboxItem, Job, RunSummary } from "./api";
 import { FakeXMLHttpRequest, PHASES, answerJson, installServer, makeInboxItem, makeJob, makeRun } from "./test/fakeServer";
 import { readViewValue, saveViewValue } from "./viewState";

@@ -43,10 +43,12 @@ const STATE_PILL_CLASSES: Record<InboxItem["state"], string> = {
 // Where a row stands in its section, by the pill it shows: running first, then queued, then what stopped or failed,
 // then new, and done at the bottom (the owner: "sorted via status, done at the bottom", in every list); a pill not
 // named here stands with what stopped
+// A paused run ("held") stands right under the running ones, above the queue (the owner: "paused should be always on
+// top, but under running if any"); it sorted with the stopped runs, at the bottom of a list
 const PILL_RANKS: Record<string, number> = {
-  running: 0, retrying: 0, queued: 1, new: 3, complete: 4, finished: 4,
+  running: 0, retrying: 0, held: 1, queued: 2, new: 4, complete: 5, finished: 5,
 };
-const STOPPED_PILL_RANK = 2;
+const STOPPED_PILL_RANK = 3;
 
 export function rankPill(pillClass: string): number {
   return PILL_RANKS[pillClass] ?? STOPPED_PILL_RANK;

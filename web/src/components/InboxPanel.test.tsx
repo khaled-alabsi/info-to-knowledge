@@ -4,7 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 import type { InboxItem, Job, JobRequest, RunSummary } from "../api";
 import { FakeXMLHttpRequest, PHASES, answerJson, installServer, makeInboxItem, makeJob, makeRun } from "../test/fakeServer";
 import { readViewValue } from "../viewState";
-import InboxPanel from "./InboxPanel";
+import InboxPanel, { rankPill } from "./InboxPanel";
+
+describe("a paused run's place in a list", () => {
+  it("a paused run sorts right under the running ones, above the queued and the stopped defect", () => {
+    // A paused run sorted with the stopped runs, at the bottom of its list
+    // Its pill class "held" now ranks between running and queued
+    const order = ["finished", "phase", "queued", "held", "running"].sort((one, other) => rankPill(one) - rankPill(other));
+
+    expect(order).toEqual(["running", "held", "queued", "phase", "finished"]);
+  });
+});
 
 const NEW_ITEM = makeInboxItem("Gateway.mp4", "new", { size_bytes: 1_500_000_000 });
 const STARTED_ITEM = makeInboxItem("Jonas-call.mp4", "started", { size_bytes: 900 });
