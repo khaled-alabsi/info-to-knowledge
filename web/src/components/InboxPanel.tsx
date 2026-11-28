@@ -974,8 +974,11 @@ export default function InboxPanel({
   const isArchiveOpen = Boolean(needle) || openSections.has("archive");
   // A video's job that waits or has started while the inbox still reads its folder as new, or that waits in the queue
   // to resume a run already started (a resumed video read "started" with no sign it was queued)
-  const pendingJobs = new Map(jobs.filter((job) => job.status === "queued" || job.status === "running")
-    .map((job) => [job.request.video, job] as const));
+  // A running job wins over a job of the same video queued behind it: the row of a running run said "queued: continue"
+  const pendingJobs = new Map<string, Job>();
+  for (const job of jobs.filter((job) => job.status === "queued" || job.status === "running")) {
+    if (pendingJobs.get(job.request.video)?.status !== "running") pendingJobs.set(job.request.video, job);
+  }
   const findPendingJob = (item: InboxItem) => {
     const job = pendingJobs.get(item.video);
     return item.state === "new" || job?.status === "queued" ? job : undefined;

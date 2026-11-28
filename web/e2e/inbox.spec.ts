@@ -485,3 +485,24 @@ for (const size of SCREEN_WIDTHS) {
       await expect(page.getByText("Job console")).toHaveCount(0);
     });
 }
+
+for (const size of SCREEN_WIDTHS) {
+  test(`a running video with a second job queued behind it reads running at ${size.width} px defect`, async ({ page, api }) => {
+    // Defect: a video whose run was running read "queued: continue" while another job of it waited behind the running
+    // one. Fix: the running job wins, so the row reads running.
+    await page.setViewportSize(size);
+    const jonas = data.INBOX[2];
+    api.answer("GET /inbox", { json: [data.INBOX[0], data.INBOX[1], { ...jonas, state: "running",
+      runs: [{ ...jonas.runs[0], status: "running", is_live: true }] }] });
+    api.answer("GET /runs", { json: data.RUNS.map((run) => run.name === "jonas-onboarding"
+      ? { ...run, status: "running", is_live: true } : run) });
+    const request = { video: jonas.video, output_root: "output/jonas-onboarding", is_resuming: true };
+    api.answer("GET /jobs", { json: [data.buildJob("job-running", { status: "running", pid: 4343 }, request),
+      data.buildJob("job-behind", {}, request)] });
+    await page.goto("/");
+    const pill = page.getByRole("button", { name: "running › open the run of Jonas onboarding.m4a" });
+    await expect(pill).toBeVisible();
+    await expect(page.getByRole("button", { name: /queued: continue/ })).toHaveCount(0);
+    await expectInsideScreen(page, pill);
+  });
+}

@@ -823,6 +823,19 @@ describe("InboxPanel processing", () => {
     }
   });
 
+  it("a running video with a second job queued behind it says running, never queued: continue defect", () => {
+    // Defect: a video whose run was running showed "queued: continue" when another job of it waited behind the running
+    // one. Fix: the running job wins over a waiting job of the same video, so the row shows the run's running state.
+    const running = makeInboxItem("Gateway.mp4", "running", { runs: [
+      { root: "output", name: "Gateway", status: "running", is_live: true, has_document: false, topic: "", display_name: "", stopped_phase: 0 },
+    ] });
+    renderInbox([running], [], [makeJob({ job_id: "job-1", status: "running" }, { video: running.video, is_resuming: true }),
+      makeJob({ job_id: "job-2", status: "queued" }, { video: running.video, is_resuming: true })]);
+    const row = screen.getByText("Gateway.mp4").closest("label")!;
+    expect(within(row).getByRole("button", { name: /^running ›/ })).toHaveClass("running");
+    expect(row).not.toHaveTextContent("queued");
+  });
+
   it("shows a running job whose run folder is gone as such, never as starting, and opens its console", async () => {
     const lost = makeJob({ job_id: "job-4", status: "running", is_output_missing: true }, { video: "/work/inbox/Gateway.mp4" });
     const { onOpenJob } = renderInbox(undefined, [], [lost]);
