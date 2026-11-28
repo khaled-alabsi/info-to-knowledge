@@ -241,11 +241,14 @@ export default function PhaseSelector({
   // ragged wall of widgets (the owner: "make tab in it and each tab has its own config")
   if (layout === "tabs") {
     const tabs = [
-      { key: "phases", label: "Phases", summary: describePhases({ ...selection, is_dry_run: false }), body: phasesBody },
+      // the provider set's drop-down opens the first tab, where the run is started from (the owner, on the Phases tab:
+      // "I did ask for the drop down before ... also here"; it stood on the Settings tab, unseen)
+      { key: "phases", label: "Phases", summary: describePhases({ ...selection, is_dry_run: false }),
+        body: <>{providerSetField}{phasesBody}</> },
       { key: "settings", label: "Settings", summary: [settingsExtraSummary,
           ...listRunWith(selection, phaseModels, "counted", isTagsShown).filter((part) => part !== describeModels(selection))]
           .filter(Boolean).join(", "),
-        body: <>{providerSetField}{settingsExtra}{dryRunSwitch}{tagsField}</> },
+        body: <>{settingsExtra}{dryRunSwitch}{tagsField}</> },
       ...(modelRows ? [{ key: "models", label: "Models", summary: describeModels(selection), body: modelRows }] : []),
       ...extraTabs,
     ];

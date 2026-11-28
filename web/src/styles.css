@@ -301,6 +301,10 @@ input[type="number"] { width: 90px; }
 .menu [aria-checked="true"] .menu-switch { background: var(--accent); }
 .menu [aria-checked="true"] .menu-switch::after { left: 14px; }
 .menu-note { padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+/* a drop-down at a menu's top, such as the Resume menu's provider set: its name above it, as wide as the menu */
+.menu-top { padding: 4px 10px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.menu-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.menu-field select { width: 100%; min-width: 0; }
 .menu-note-line { display: flex; align-items: flex-start; gap: 8px; }
 /* in a menu the note's text keeps a reading width, never widening the menu, while its divider runs the menu's width:
    capped as a whole, the divider stopped short of a wide menu's edge */

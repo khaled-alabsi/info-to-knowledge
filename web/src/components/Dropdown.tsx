@@ -195,15 +195,19 @@ export function Menu(props: {
   title?: string;
   note?: string;
   help?: ReactNode;
+  // a control drawn under the note and above the items, such as a drop-down the items act with
+  top?: ReactNode;
   items: MenuItem[];
 }) {
-  const { items, note, help, ...button } = props;
+  const { items, note, help, top, ...button } = props;
   return (
     <Dropdown {...button} popup="menu">
       {(_close, closeAndRefocus) => (
         <ul className="menu" role="menu" onKeyDown={(event) => {
           // the arrow keys move between the menu's items, as in any menu
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          // a drop-down in the menu's top moves through its own options with the arrow keys
+          if ((event.target as HTMLElement).tagName === "SELECT") return;
           event.preventDefault();
           const entries = [...event.currentTarget.querySelectorAll<HTMLElement>("[role='menuitem']")];
           const at = entries.indexOf(document.activeElement as HTMLElement);
@@ -211,6 +215,7 @@ export function Menu(props: {
           entries[(at + step + entries.length) % entries.length]?.focus();
         }}>
           {note && <li role="none"><PanelNote text={note} help={help} /></li>}
+          {top && <li role="none" className="menu-top">{top}</li>}
           {items.map((item, index) => [
             item.group && item.group !== items[index - 1]?.group && (
               <li key={`group:${item.group}`} className="menu-heading menu-group" role="none">{item.group}</li>

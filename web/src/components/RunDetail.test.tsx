@@ -272,9 +272,22 @@ describe("RunDetail action bar", () => {
     renderRun();
     sendUpdate({});
     await userEvent.click(within(toolbar()).getByRole("button", { name: "resume with another provider set or other settings" }));
-    expect(await screen.findByRole("menuitem", { name: /provider set: default · main machine/ })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("menuitem", { name: /provider set: Mac · laptop/ }));
+    const sets = await screen.findByRole("combobox", { name: "provider set to resume on" });
+    expect(within(sets).getByRole("option", { name: /default · main machine/ })).toBeInTheDocument();
+    await userEvent.selectOptions(sets, "Mac");
+    await userEvent.click(screen.getByRole("menuitem", { name: /default settings/ }));
     expect(lastJobRequest(calls)).toMatchObject({ is_resuming: true, provider_set: "Mac" });
+  });
+
+  it("the Resume menu offers the provider sets as one drop-down, never a menu line per set defect", async () => {
+    // Defect: the Resume menu listed each provider set as a line of its own, though the owner had asked for a drop-down
+    // Fix: one drop-down at the menu's top; its settings choices resume on the set chosen there
+    installServer({ "GET /api/provider-sets": PROVIDER_SETS });
+    renderRun();
+    sendUpdate({});
+    await userEvent.click(within(toolbar()).getByRole("button", { name: "resume with another provider set or other settings" }));
+    await screen.findByRole("combobox", { name: "provider set to resume on" });
+    expect(screen.queryByRole("menuitem", { name: /provider set:/ })).not.toBeInTheDocument();
   });
 
   it("failed phase counts as blocked", () => {

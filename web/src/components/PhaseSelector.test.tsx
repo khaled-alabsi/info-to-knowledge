@@ -41,6 +41,18 @@ describe("describeSelection", () => {
   });
 });
 
+describe("the Run settings window's provider set", () => {
+  it("is a drop-down on the first tab, Phases, where the run is started from defect", async () => {
+    // Defect: the provider set stood on the second tab, Settings, and the owner, on the Phases tab, could not find it
+    // Fix: its drop-down opens the Phases tab
+    installServer({ "GET /api/provider-sets": { default_set: "default",
+      sets: [{ name: "default", changes: [], machine: "main machine" }, { name: "Mac", changes: ["models"], machine: "laptop" }] } });
+    render(<PhaseSelector phases={PHASES} phaseModels={NO_MODELS} selection={NO_SELECTION} onChange={() => {}} layout="tabs" />);
+    expect(screen.getByRole("tab", { name: /Phases/ })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("Provider set")).toBeInTheDocument();
+  });
+});
+
 describe("PhaseSelector", () => {
   it("takes tags for the run, suggested from the tags in use, and names them in the summary", async () => {
     installServer({ "GET /api/tags": { tags: ["AcmeSync"], profiles: [{ name: "conversation", aliases: ["chat"] }] } });

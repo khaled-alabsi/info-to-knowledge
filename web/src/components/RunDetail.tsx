@@ -172,10 +172,16 @@ export default function RunDetail({
   // the Copy and run again menu's Another part, open in its dialog
   const [isPartOpen, setIsPartOpen] = useState(false);
   const [isRunOpen, setIsRunOpen] = useState(false);
+  // the Resume menu's provider set, chosen in its drop-down; null keeps the run's own (the owner: "provider set should be
+  // a drop down list if more than the default", the sets once stood as one menu line each)
+  const [resumeSet, setResumeSet] = useState<string | null>(null);
   // the Unblock dialog: the provider set the unblock runs on is chosen there, and nothing is queued until its button
   const [isUnblockOpen, setIsUnblockOpen] = useState(false);
   const [unblockSet, setUnblockSet] = useState("");
   const providerSets = useProviderSets();
+  // the set a resume goes on: the one chosen in the Resume menu's drop-down, else the run's own, else the default
+  const ownSet = detail?.provider_set || providerSets?.default_set || "";
+  const resumeOn = resumeSet ?? ownSet;
   // A file a card asked to be read, handed to the artifacts view once, so a notice opens what it is about.
   const [openPath, setOpenPath] = useState("");
   const [livePhase, setLivePhase] = useState<number | null>(null);
@@ -987,17 +993,27 @@ export default function RunDetail({
               <Icon name="play" /> Resume
             </button>
             <Menu icon="chevron" variant="icon-only" align="right" title="resume with another provider set or other settings"
-              note={`Goes on from phase ${firstOpen.number}, ${formatPhaseTitle(firstOpen)}, on the provider set or with the settings you choose, in place of the run's own.`}
-              items={[...(providerSets && providerSets.sets.length > 1 ? providerSets.sets.map((entry) => ({
-                label: `provider set: ${nameProviderSet(entry)}`, group: "Resume on", hint: entry.name === detail?.provider_set ? "the run's own"
-                  : !detail?.provider_set && entry.name === providerSets.default_set ? "the default" : "",
-                onSelect: () => void queue({ ...runChoice, is_resuming: true, provider_set: entry.name },
-                  `a resume on provider set ${entry.name}`) })) : []),
-                ...["", ...(settingsProfiles.profiles ?? [])].map((profile) => ({
+              note={`Goes on from phase ${firstOpen.number}, ${formatPhaseTitle(firstOpen)}, on the provider set and with the settings you choose.`}
+              top={providerSets && providerSets.sets.length > 1 ? (
+                <label className="menu-field">
+                  <span>Provider set</span>
+                  <select aria-label="provider set to resume on" value={resumeOn}
+                    onChange={(event) => setResumeSet(event.target.value)}>
+                    {providerSets.sets.map((entry) => (
+                      <option key={entry.name} value={entry.name}>
+                        {nameProviderSet(entry)}{entry.name === ownSet ? " (the run's own)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : undefined}
+              items={["", ...(settingsProfiles.profiles ?? [])].map((profile) => ({
                 label: profile ? `profile: ${profile}` : "default settings", group: "Resume with",
                 hint: profile === runChoice.profile ? "the run's own" : profile === settingsProfiles.serverProfile ? "the server's" : "",
-                onSelect: () => void queue({ ...runChoice, is_resuming: true, profile },
-                  `a resume with ${profile ? `profile ${profile}` : "the default settings"}`) }))]} />
+                onSelect: () => void queue({ ...runChoice, is_resuming: true, profile,
+                  ...(resumeOn && resumeOn !== ownSet ? { provider_set: resumeOn } : {}) },
+                  `a resume with ${profile ? `profile ${profile}` : "the default settings"}`
+                    + (resumeOn && resumeOn !== ownSet ? ` on provider set ${resumeOn}` : "")) }))} />
           </div>
         )}
         {/* the published document, after the main action: read here, or saved */}
