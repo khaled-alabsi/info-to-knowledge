@@ -309,24 +309,24 @@ def test_phase_4_cuts_the_pictures_submits_the_outline_and_builds_and_publishes_
               "changes": [{"heading": "H02", "action": "rename", "title": "Token lifetime"},
                           {"heading": "H55", "action": "merge_into_previous"}]}
     model = _ScriptedModel([_call("cut", {"frame": "frame-002", "rect": [200, 150, 600, 400]}, 1),
-                            _call("finish_picture", {}, 2),
-                            _call("finish_picture", {"reason": "the frame shows no store"}, 3),
-                            _call("submit_outline", submit, 4)])
+                            _call("finish_picture", {"reason": "frame-009 shows no store"}, 2),
+                            _call("submit_outline", submit, 3)])
     update = _run_phase_4(ctx, model)
     document = ctx.paths.summary.read_text(encoding="utf-8")
-    harness.check("phase 4 completes after four replies: two for the first picture, one for the second, the submit",
-                  update == {"phases": {"finalize": "complete"}} and len(model.calls) == 4, str(update))
+    harness.check("phase 4 completes after three replies: the two pictures' cut and finish, then the submit",
+                  update == {"phases": {"finalize": "complete"}} and len(model.calls) == 3, str(update))
     harness.check("the pictures are offered the frame tools and the finish, the last call the submit alone",
                   model.tool_sets == [["look", "cut", "mark", "mask", "undo_cut", "finish_picture"], ["submit_outline"]],
                   str(model.tool_sets))
-    first_picture = " ".join(str(part) for part in model.calls[0][1].content)
-    harness.check("a picture's first call names its picture line and its section, and shows its frame already looked at",
-                  "picture frame-002: The signing flow" in first_picture and "## Gateway" in first_picture
-                  and "frame-009" not in first_picture and _count_images(model.calls[0][1]) == 1, first_picture[:400])
-    request = " ".join(str(part) for part in model.calls[3][1].content)
+    pictures = " ".join(str(part) for part in model.calls[0][1].content)
+    harness.check("the pictures' first call names each picture line and its section, and shows each frame looked at",
+                  "picture frame-002: The signing flow" in pictures and "## Gateway" in pictures
+                  and "picture frame-009: The token store" in pictures and "## Storage" in pictures
+                  and _count_images(model.calls[0][1]) == 2, pictures[:400])
+    request = " ".join(str(part) for part in model.calls[2][1].content)
     harness.check("the last call is told the outline only: ids, headings, first lines, no frame",
                   "H01 ## Gateway" in request and "H03 ## Storage" in request and "Speaker A" not in request
-                  and _count_images(model.calls[3][1]) == 0, request[:400])
+                  and _count_images(model.calls[2][1]) == 0, request[:400])
     harness.check("the document opens with the title, the summary, the agenda and the contents",
                   document.startswith("# Gateway token signing\n\n## Executive summary\n\nThe gateway signs every token.\n\n"
                                       "- A token lasts one hour.\n"), document[:300])
@@ -353,9 +353,9 @@ def test_phase_4_cuts_the_pictures_submits_the_outline_and_builds_and_publishes_
                   == "Gateway token signing" and any("H55" in line and "skipped" in line for line in ctx.lines),
                   "\n".join(ctx.lines))
     phase_4 = worker_live_service.describe_phase_worker(ctx.paths.output_root, 4, 0.0)
-    harness.check("phase 4's panel shows the four turns with their tools",
+    harness.check("phase 4's panel shows the three turns with their tools",
                   [turn["steps"][0]["tool"] for turn in phase_4["turns"]]
-                  == ["cut", "finish_picture", "finish_picture", "submit_outline"], json.dumps(phase_4["turns"])[:300])
+                  == ["cut", "finish_picture", "submit_outline"], json.dumps(phase_4["turns"])[:300])
     again = _run_phase_4(ctx, _ScriptedModel([]))
     harness.check("a resume builds the document again from the kept answer and calls no model",
                   again == {"phases": {"finalize": "complete"}} and ctx.paths.summary.read_text(encoding="utf-8") == document)
@@ -367,59 +367,66 @@ def test_a_conversation_that_never_submits_publishes_the_draft_under_the_recordi
     settings = config.settings.video.direct_draft
     previous = settings.outline_calls, settings.picture_calls
     settings.outline_calls, settings.picture_calls = 2, 2
-    model = _ScriptedModel([AIMessage(content=f"no tool call {number}") for number in range(6)])
+    model = _ScriptedModel([AIMessage(content=f"no tool call {number}") for number in range(4)])
     try:
         update = _run_phase_4(ctx, model)
     finally:
         settings.outline_calls, settings.picture_calls = previous
     document = ctx.paths.summary.read_text(encoding="utf-8")
-    harness.check("two calls for each of the two pictures and two for the submit, then the draft is published as "
-                  "written under the recording's name", update == {"phases": {"finalize": "complete"}}
-                  and len(model.calls) == 6 and document.startswith("# Gateway-demo.mp4\n") and "## Gateway" in document
+    harness.check("two calls for the pictures and two for the submit, then the draft is published as written under "
+                  "the recording's name", update == {"phases": {"finalize": "complete"}}
+                  and len(model.calls) == 4 and document.startswith("# Gateway-demo.mp4\n") and "## Gateway" in document
                   and "{{" not in document, document[:300])
-    harness.check("a picture's reply with no tool call is asked to cut or finish, the last call's to submit",
+    harness.check("the pictures' reply with no tool call is asked to cut or finish, the last call's to submit",
                   "call `finish_picture`" in str(model.calls[1][-1].content)
-                  and "Call `submit_outline`" in str(model.calls[5][-1].content), str(model.calls[5][-1].content)[:200])
+                  and "Call `submit_outline`" in str(model.calls[3][-1].content), str(model.calls[3][-1].content)[:200])
 
 
-def test_phase_4_gives_each_picture_its_own_short_conversation_and_goes_on_after_a_stop_defect():
+def test_phase_4_cuts_the_pictures_a_few_to_a_conversation_and_goes_on_after_a_stop_defect():
     # One conversation was handed all 39 pictures and the summary, and its first reply thought for over an hour on a small card
-    # Each picture now has its own short conversation, and the last call sees the outline only, with the submit tool alone
+    # The pictures now go a few to a short conversation, and the last call sees the outline only, with the submit alone
     ctx = _make_run(10)
     pictures = "".join(f"{{{{frame-00{number}: Step {number}}}}}\n\n" for number in range(1, 7))
     direct_draft_batch_service.build_draft_path(ctx.paths).write_text(
         f"# Draft of Gateway-demo.mp4\n\n## Gateway\n\nThe gateway signs every token.\n\n{pictures}", encoding="utf-8")
-    finish = [_call("finish_picture", {"reason": "nothing to cut"}, number) for number in range(3)]
+    settings = config.settings.video.direct_draft
+    previous = settings.pictures_per_conversation
+    settings.pictures_per_conversation = 2
 
-    class _StopsOnThirdPicture(_ScriptedModel):
+    class _StopsOnSecondGroup(_ScriptedModel):
         def invoke(self, messages: list) -> AIMessage:
-            if len(self.calls) == 2:
+            if len(self.calls) == 1:
+                self.calls.append(list(messages))
                 raise RuntimeError("the model host went away")
             return super().invoke(messages)
 
-    stopped = _StopsOnThirdPicture(finish)
-    try:
-        _run_phase_4(ctx, stopped)
-        raised = False
-    except RuntimeError:
-        raised = True
-    shown = [" ".join(str(part) for part in call[1].content) for call in stopped.calls]
-    harness.check("each picture's call shows its own picture line and one frame, never the others",
-                  raised and len(shown) == 2 and "frame-001: Step 1" in shown[0] and "frame-002" not in shown[0]
-                  and "frame-002: Step 2" in shown[1] and all(_count_images(call[1]) == 1 for call in stopped.calls),
-                  str([text[:120] for text in shown]))
+    stopped = _StopsOnSecondGroup([_call("finish_picture", {"reason": "nothing to cut"}, 0)])
     submit = {"title": "Gateway", "summary": ["The gateway signs every token."], "agenda": [], "changes": []}
-    resumed = _ScriptedModel([*[_call("finish_picture", {}, number) for number in range(4)], _call("submit_outline", submit, 9)])
-    update = _run_phase_4(ctx, resumed)
-    names = [str(call[1].content[0]["text"]) for call in resumed.calls[:4]]
-    harness.check("a resume goes on with the third picture, the two finished ones are not asked again",
-                  update == {"phases": {"finalize": "complete"}} and len(resumed.calls) == 5
-                  and "frame-003: Step 3" in names[0] and "frame-006: Step 6" in names[3]
+    resumed = _ScriptedModel([_call("finish_picture", {}, 1), _call("finish_picture", {}, 2), _call("submit_outline", submit, 9)])
+    try:
+        try:
+            _run_phase_4(ctx, stopped)
+            raised = False
+        except RuntimeError:
+            raised = True
+        update = _run_phase_4(ctx, resumed)
+    finally:
+        settings.pictures_per_conversation = previous
+    shown = [" ".join(str(part) for part in call[1].content) for call in stopped.calls]
+    harness.check("each group's call shows its two picture lines and their two frames, never the others",
+                  raised and len(shown) == 2 and "frame-001: Step 1" in shown[0] and "frame-002: Step 2" in shown[0]
+                  and "frame-003" not in shown[0] and "frame-003: Step 3" in shown[1]
+                  and all(_count_images(call[1]) == 2 for call in stopped.calls), str([text[:160] for text in shown]))
+    names = [" ".join(str(part) for part in call[1].content) for call in resumed.calls[:2]]
+    harness.check("a resume goes on with the second group, the finished first group is not asked again",
+                  update == {"phases": {"finalize": "complete"}} and len(resumed.calls) == 3
+                  and "frame-003: Step 3" in names[0] and "frame-006: Step 6" in names[1]
                   and not any("frame-001" in name or "frame-002: Step 2" in name for name in names), str(names)[:400])
     harness.check("the last call carries no frame and is offered only the submit",
-                  _count_images(resumed.calls[4][1]) == 0 and resumed.tool_sets[-1] == ["submit_outline"],
+                  _count_images(resumed.calls[2][1]) == 0 and resumed.tool_sets[-1] == ["submit_outline"],
                   str(resumed.tool_sets))
-    harness.check("the console names each picture's end", sum("picture " in line and " of 6 " in line for line in ctx.lines) == 6,
+    harness.check("the console names each finished group's end",
+                  sum(line.startswith("phase 4: pictures ") and " of 6 finished" in line for line in ctx.lines) == 3,
                   "\n".join(ctx.lines))
 
 

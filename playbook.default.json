@@ -66,7 +66,8 @@
       "frameWidth": 1280,
       "lastSectionChars": 6000,
       "firstLineChars": 240,
-      "pictureCalls": 8,
+      "picturesPerConversation": 5,
+      "pictureCalls": 16,
       "outlineCalls": 4
     },
     "fastProcessing": {

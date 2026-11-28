@@ -276,16 +276,16 @@ PHASE 3  frames_processing, for a direct-draft video run (the Fast speed)
 
 PHASE 4  finalize, for a direct-draft video run
   actors   program = write_document_node + direct_draft_outline_service, model = phase 4's (`document`): ONE short
-           conversation per picture the draft places (at most video.directDraft.pictureCalls calls each), then ONE
-           last call (at most video.directDraft.outlineCalls calls)
+           conversation per group of video.directDraft.picturesPerConversation pictures, in the draft's order (at most
+           video.directDraft.pictureCalls calls each), then ONE last call (at most video.directDraft.outlineCalls calls)
   program  reads    03_draft.md, run-tags.json, 02_frames.json; frames/*.jpg and the video, for the frame tools
-  program  sends    per picture: the instruction (video/direct_draft_picture.md), the recording's name, the tags, the
-                    section the picture stands in (heading and first line), its picture line, and its frame as a look
-                    shows it (grid, boxes, image); never another picture
-  model    calls    per picture: cut, mark, mask, undo_cut, look (the Quality frame tools, same code), then
+  program  sends    per group: the instruction (video/direct_draft_picture.md), the recording's name, the tags, and for
+                    each picture the section it stands in (heading and first line), its picture line, and its frame as
+                    a look shows it (grid, boxes, image); never a picture of another group
+  model    calls    per group: cut, mark, mask, undo_cut, look (the Quality frame tools, same code), then
                     finish_picture once
-  program  writes   04_writing/direct-draft-pictures.json after each picture (the pictures finished, by place; a resume
-                    goes on with the next one)
+  program  writes   04_writing/direct-draft-pictures.json after each group (the pictures finished, by place; a resume
+                    goes on with the next group)
   program  sends    last call: the instruction (video/direct_draft_finish.md), the recording's name, the tags and the
                     draft's outline: each section's number, heading, its first line (at most
                     video.directDraft.firstLineChars characters) and the picture lines; no frame, never the sections' text

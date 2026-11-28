@@ -1,10 +1,10 @@
 """Phase 4 of a direct-draft video run (the Fast speed's workflow): phase 4's model finishes the draft phase 3 wrote
 (`03_draft.md`) in small steps, and the program builds the document from their answers.
 
-First, each picture the draft places gets a short conversation of its own: the model is shown the picture's frame, the
-caption and the section it stands in, and cuts, marks and masks the part the reader needs (the quality workflow's frame
-tools, carried out by the same code), then finishes the picture. Each finished picture is kept in
-`04_writing/direct-draft-pictures.json`, so a resume goes on with the next one. A picture line whose frame was not cut
+First, the pictures the draft places go a few at a time (`video.directDraft.picturesPerConversation`) into short
+conversations of their own: the model is shown each picture's frame, caption and section, and cuts, marks and masks
+the part the reader needs (the quality workflow's frame tools, carried out by the same code), then finishes. Each
+finished group is kept in `04_writing/direct-draft-pictures.json`, so a resume goes on with the next one. A picture line whose frame was not cut
 is left out. Then one small call is shown the draft as an outline only (each section's id and heading, the first line of
 its text) and submits the title, the summary, the agenda and the heading changes (`schemas/direct_draft_outline.py`).
 The program applies the heading changes, puts each cut where its picture line stood, builds the summary, the agenda and
@@ -147,25 +147,35 @@ def build_messages(paths: RunPaths,
             HumanMessage(content=[{"type": "text", "text": human}])]
 
 
-def build_picture_messages(paths: RunPaths,
-                           recording: str,
-                           section: DraftSectionSpec,
-                           picture: tuple[str, str],
-                           look: Any) -> list[Any]:
-    """A picture's instruction, then the recording, the section the picture stands in, the picture line, and the frame
-    as `look` showed it: its text and its image."""
+def _describe_picture(section: DraftSectionSpec,
+                      picture: tuple[str, str],
+                      look: Any) -> str:
+    """One picture as its conversation is told it: the section it stands in, its picture line, and its frame's look."""
 
     slug, caption = picture
     heading = f"{'#' * section.level} {section.title}" if section.level else "(text before the first heading)"
     first_line = draft_structure_utils.render_outline([section], config.settings.video.direct_draft.first_line_chars)
     body = "\n".join(first_line.splitlines()[1:2]).strip()
-    human = (f"## Cut one picture of this recording's document\n\n{_describe_recording(paths, recording)}\n"
-             f"The picture stands in the section {heading}" + (f", which opens: {body}" if body else "") + "\n\n"
-             f"The picture line: `picture {slug}: {caption}`\n\nYou have looked at {slug}:\n\n{look.text}")
-    frames = [look.frame_path] if look.frame_path is not None and look.frame_path.is_file() else []
+
+    return (f"### `picture {slug}: {caption}`\n\nIt stands in the section {heading}"
+            + (f", which opens: {body}" if body else "") + f"\n\nYou have looked at {slug}; its image follows.\n\n{look.text}")
+
+
+def build_picture_messages(paths: RunPaths,
+                           recording: str,
+                           group: list[tuple[DraftSectionSpec, tuple[str, str], Any]]) -> list[Any]:
+    """A group's instruction, then the recording, and each picture of the group: the section it stands in, its picture
+    line, and its frame as its look showed it, the look's text and then its image."""
+
+    content: list[dict[str, Any]] = [{"type": "text", "text": (
+        f"## Cut {len(group)} picture(s) of this recording's document\n\n{_describe_recording(paths, recording)}")}]
+    for section, picture, look in group:
+        content.append({"type": "text", "text": _describe_picture(section, picture, look)})
+        frames = [look.frame_path] if look.frame_path is not None and look.frame_path.is_file() else []
+        content += write_conversation_service.encode_tool_frames(frames)
 
     return [SystemMessage(content=system_prompt_builder.build_system_prompt(PICTURE_PROMPT_PHASE)),
-            HumanMessage(content=[{"type": "text", "text": human}, *write_conversation_service.encode_tool_frames(frames)])]
+            HumanMessage(content=content)]
 
 
 def _build_context(ctx: RunContext) -> IllustrationContext:
@@ -256,32 +266,36 @@ def _run_picture_conversations(ctx: RunContext,
                   context: IllustrationContext,
                   store: dict[str, Any],
                   model_name: str) -> None:
-    """Each picture of the draft not finished before, in a short conversation of its own: shown its frame, it cuts the
-    picture and finishes it. Each finished picture's place is written at once, so a resume goes on with the next."""
+    """The draft's pictures not finished before, `picturesPerConversation` at a time in the draft's order, each group in
+    a short conversation of its own: shown each picture's frame, it cuts the pictures and finishes. Each finished
+    group's pictures are written at once, so a resume goes on with the next group."""
 
     places = _list_picture_places(_read_sections(ctx.paths))
     path = build_pictures_path(ctx.paths)
     finished = set(json_store_utils.read_json(path).get("finished") or []) if path.is_file() else set()
     model = MODEL_FACTORY(model_name).bind_tools(build_picture_tool_specs())
-    calls = config.settings.video.direct_draft.picture_calls
-    for number, (section, picture) in enumerate(places, start=1):
-        if number in finished:
-            continue
-        slug = picture[0]
+    settings = config.settings.video.direct_draft
+    waiting = [number for number in range(1, len(places) + 1) if number not in finished]
+    size = settings.pictures_per_conversation
+    for numbers in [waiting[start:start + size] for start in range(0, len(waiting), size)]:
         illustration_action_service.clear_last_call(store)
-        look = illustration_action_service.run_action(context, store, "look", {"frame": slug})
+        group, refused = [], []
+        for number in numbers:
+            section, picture = places[number - 1]
+            look = illustration_action_service.run_action(context, store, "look", {"frame": picture[0]})
+            (refused if look.is_refused else group).append((section, picture, look))
         document_file_service.write_image_store(context.paths, store)
-        messages = build_picture_messages(ctx.paths, recording, section, picture, look)
         started = time.monotonic()
         ended = None
-        if not look.is_refused:
-            ended = _run_conversation(ctx, context, store, model, messages, (*FRAME_TOOLS, FINISH_PICTURE_TOOL), calls,
-                                      _ASK_FOR_FINISH)
-        outcome = ("its frame could not be looked at" if look.is_refused
-                   else "finished" if ended is not None else f"not finished within {calls} calls")
-        ctx.log.info(f"phase 4: picture {number} of {len(places)} ({slug}) {outcome}, "
+        if group:
+            messages = build_picture_messages(ctx.paths, recording, group)
+            ended = _run_conversation(ctx, context, store, model, messages, (*FRAME_TOOLS, FINISH_PICTURE_TOOL),
+                                      settings.picture_calls, _ASK_FOR_FINISH)
+        outcome = "finished" if ended is not None else f"not finished within {settings.picture_calls} calls"
+        unseen = f"; {len(refused)} frame(s) could not be looked at" if refused else ""
+        ctx.log.info(f"phase 4: pictures {numbers[0]} to {numbers[-1]} of {len(places)} {outcome}{unseen}, "
                      f"{time.monotonic() - started:.0f} s")
-        finished.add(number)
+        finished.update(numbers)
         json_store_utils.write_json(path, {"finished": sorted(finished)})
 
 
@@ -409,8 +423,9 @@ def _request_outline(ctx: RunContext,
     if not build_pictures_path(ctx.paths).is_file():
         fast_turn_service.start_turns(ctx.paths.output_root, output_contract.FAST_DOCUMENT_SLUG)
     context = _build_context(ctx)
-    ctx.log.info(f"phase 4: a direct-draft run; {model_name} cuts each picture of the draft in a short conversation of "
-                 f"its own, then submits the title, the summary and the agenda from the draft's outline")
+    ctx.log.info(f"phase 4: a direct-draft run; {model_name} cuts the draft's pictures "
+                 f"{config.settings.video.direct_draft.pictures_per_conversation} to a conversation, then submits the "
+                 f"title, the summary and the agenda from the draft's outline")
     _run_picture_conversations(ctx, recording, context, store, model_name)
 
     # STEP 2: the last call, with the submit tool alone, and its record on disk

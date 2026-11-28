@@ -12,10 +12,11 @@ __all__ = ["HeadingChange", "AgendaLine", "SubmitOutline", "FinishPicture"]
 
 
 class FinishPicture(BaseModel):
-    """Finish this picture: its cut, if you made one, is placed in the document; with no cut the picture is left out.
-    It ends your work on this picture."""
+    """Finish your pictures: each picture's cut, if you made one, is placed in the document; a picture with no cut is
+    left out. It ends your work on these pictures."""
 
-    reason: str = Field(default="", description="when you cut nothing: why the picture is left out, in a few words")
+    reason: str = Field(default="", description="for each picture you cut nothing for: its frame and why it is left "
+                                                "out, in a few words")
 
 
 class HeadingChange(BaseModel):
