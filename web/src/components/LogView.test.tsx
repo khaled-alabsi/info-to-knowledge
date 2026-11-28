@@ -9,6 +9,25 @@ function sizeLog(box: HTMLElement) {
   Object.defineProperty(box, "clientHeight", { configurable: true, value: 200 });
 }
 
+describe("LogView on a phone-size screen", () => {
+  it("starts folded under its title, and the title opens and folds it defect", async () => {
+    // Defect: on a phone the console opened at full height and pushed the run's progress off the screen
+    // Fix: below 768 px it starts folded; its title opens it
+    const saved = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...saved(query), matches: query === "(max-width: 767px)" })) as typeof window.matchMedia;
+    try {
+      render(<LogView title="Job console" text="line 1" empty="" />);
+      expect(document.querySelector("pre.log")).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "open Job console" }));
+      expect(screen.getByText("line 1")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "fold Job console" }));
+      expect(document.querySelector("pre.log")).toBeNull();
+    } finally {
+      window.matchMedia = saved;
+    }
+  });
+});
+
 describe("LogView", () => {
   it("says on the button when the browser refuses to copy", async () => {
     vi.stubGlobal("navigator", Object.create(navigator, {

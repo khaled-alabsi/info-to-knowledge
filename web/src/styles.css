@@ -720,6 +720,10 @@ details[open] > summary .caret { transform: none; }
 .log-card { padding: 0; overflow: hidden; background: var(--log-bg); border-color: var(--log-bg); }
 .log-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: var(--log-text); flex-wrap: wrap; }
 .log-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; opacity: 0.8; overflow-wrap: anywhere; }
+/* the title folds and opens the log: a plain button in the log's own colours */
+.log-toggle { background: none; border: none; color: inherit; font: inherit; font-size: 12px; padding: 4px 0; cursor: pointer; text-align: left; }
+.log-toggle .caret { display: inline-flex; transition: transform 0.15s; transform: rotate(-90deg); }
+.log-toggle .caret.open { transform: none; }
 .log-tools { display: flex; gap: 2px; }
 .log-tools .btn { color: var(--log-text); }
 .log-tools .btn.ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); border-color: transparent; }

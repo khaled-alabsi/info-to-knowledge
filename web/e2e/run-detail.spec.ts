@@ -672,6 +672,24 @@ for (const size of SCREEN_WIDTHS) {
 }
 
 for (const size of SCREEN_WIDTHS) {
+  test(`the run's log starts folded on a phone and open on a wider screen, at ${size.width} px defect`,
+    async ({ page }) => {
+      // Defect: on a phone the log opened at full height under the run
+      // Fix: below 768 px it starts folded under its title, which opens it
+      await page.setViewportSize(size);
+      await openDoneRun(page);
+      const toggle = page.locator(".log-toggle").first();
+      await expect(toggle).toBeVisible();
+      await expectInsideScreen(page, toggle);
+      const isPhone = size.width < 768;
+      await expect(toggle).toHaveAttribute("aria-expanded", String(!isPhone));
+      if (isPhone) {
+        await toggle.click();
+        await expect(page.locator("pre.log").first()).toBeVisible();
+        await expectInsideScreen(page, page.locator(".log-card").first());
+      }
+    });
+
   test(`the speed menu's settings start where its presets start, inside the screen, at ${size.width} px defect`,
     async ({ page }) => {
       // Defect: the settings under Quality, Balanced and Fast stood further left than the presets' names
