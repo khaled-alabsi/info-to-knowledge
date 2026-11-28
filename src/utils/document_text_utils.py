@@ -117,10 +117,20 @@ _FRAME_OF_THE_SUBJECT = re.compile(r"\b(?:stack|global|call|data|key|time)\s+fra
                                    # a network protocol's frame: "frame sequence numbers" of a radio network (froscon 3211)
                                    r"|\b(?:ethernet|radio|network|packet|link|can|setup|control|ack|beacon|broadcast|handshake|request|response|reply)\s+frames?\b"
                                    r"|\bframes?[- ](?:sequence|header|check|counter|format|length|size|type|loss|delimiter)s?\b"
-                                   r"|`[^`]*`|\"[^\"]*\"", re.IGNORECASE)
-# A banned phrase is a whole word, with its plural: "frame" and "frames" are the recording's, "framework" and
-# "iframe" are the subject's.
-_BANNED = [(phrase, re.compile(rf"\b{re.escape(phrase)}s?\b", re.IGNORECASE))
+                                   # a code span of any number of backticks: ``FRAME 7.x`` hid nothing to a one-backtick
+                                   # match, and a summary was refused twice for its own code mark
+                                   r"|(?P<ticks>`+)[^\n]*?(?P=ticks)|\"[^\"]*\"", re.IGNORECASE)
+# "frame" is refused only where it points at the recording's still: named by its number ("frame 12", "Frame 2",
+# "frame-055"), with a pointer word before it ("this frame", "the next frames", "in the frame"), or said to show
+# something ("the frame shows"). Any other use is the subject's own word and passes, a name in capitals ("FRAME 7.x",
+# a product) among them. Refused unless a pattern excused it, the word's meanings were excused one at a time: a frame
+# rate, a protocol's frame, a stack frame, a heading's link, a slide's term, then a product (DEFECTS 736, circle).
+_POINTER = (r"(?i:this|that|these|those|each|every|next|previous|following|same|current|last|first|earlier|later|"
+            r"another|one|in\s+the|on\s+the|from\s+the|in|on|from|across\s+the)")
+_RECORDING_FRAME = re.compile(rf"\b[Ff]rames?[ -]?\d|\b{_POINTER}\s+[Ff]rames?\b"
+                              r"|\b[Ff]rames?\s+(?i:shows?|showing|shown|displays?|displayed|reads?)\b")
+# A banned phrase is a whole word, with its plural: "framework" and "iframe" are the subject's.
+_BANNED = [(phrase, _RECORDING_FRAME if phrase == "frame" else re.compile(rf"\b{re.escape(phrase)}s?\b", re.IGNORECASE))
            for phrase in output_contract.DOCUMENT_BANNED_PHRASES]
 # A link's target, `](#capacity-time-frame)`, and a heading's anchor, `{#capacity-time-frame}`, are no text a reader
 # reads: a heading's slug holds its words joined by hyphens, so "time frame" passed in the heading and was refused in

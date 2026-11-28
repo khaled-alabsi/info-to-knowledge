@@ -1194,6 +1194,20 @@ def test_a_banned_word_inside_a_link_target_or_a_heading_anchor_is_not_refused_d
                   document_text_utils.find_banned_phrases("The frame shows the capacity plan.") != [])
 
 
+def test_frame_as_the_subject_s_own_word_passes_and_only_the_recording_s_still_is_refused_defect():
+    # A summary naming a product written in capitals ("FRAME 7.x") was refused twice, the second time with it in a
+    # double-backtick code mark; "frame" is now refused only where it points at the recording's still
+    for passing in ("AcmeSync moves to the FRAME 7.x compatible approach.",
+                    "AcmeSync moves to the ``FRAME 7.x`` compatible approach.",
+                    "The window frame of the Gateway console is resizable."):
+        harness.check(f"passes: {passing}", document_text_utils.find_banned_phrases(passing) == [],
+                      str(document_text_utils.find_banned_phrases(passing)))
+    for refused in ("Frame 2 shows the Gateway menu.", "As seen in frame-055, Jonas logs in.",
+                    "This frame lists three steps.", "The frames show the login page.", "In Frame 100, Jonas asks."):
+        harness.check(f"refused: {refused}", document_text_utils.find_banned_phrases(refused) == ["frame"],
+                      str(document_text_utils.find_banned_phrases(refused)))
+
+
 def test_a_time_read_off_a_chart_in_its_description_is_no_recording_position_defect():
     # A chart's description named the wood stove's spike "at approximately 20:00", read off the axis, and was refused as
     # a position in the recording; a figure's description line is the figure's, and a time in prose still is refused
