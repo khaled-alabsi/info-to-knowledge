@@ -70,6 +70,8 @@ __all__ = ["read_run_topic", "add_removed_frames", "RUN_ROOTS", "resolve_run_fol
 # Where run folders are: every run under `output/` (inbox runs and hand-typed ones alike), and the folders earlier
 # inbox runs left under `knowledge/`, which stay where they are.
 RUN_ROOTS = {"output": config.DOCUMENT_ROOT, "knowledge": config.WORKSPACE_ROOT / "knowledge"}
+# A phase's recorded states that end it with nothing finished
+_FAILED_PHASE_STATES = ("failed", "blocked")
 # The run list the server's calls share for a moment, `[built at, folders]`, and the lock its builders wait on
 _shared_list: list = [0.0, None, None]
 _SHARED_LIST_LOCK = threading.Lock()
@@ -591,7 +593,11 @@ def _summarise_folder(root_name: str,
                       processes: list[str] | None = None) -> dict:
     record = load_newest_record(folder)
     is_live = bool(run_reset_service.list_live_runs(folder, processes))
-    has_document = (folder / output_contract.SUMMARY_FILE).is_file()
+    # phase 4 writes `04_document.md` before its last checks: a run that failed or blocked there holds that file and
+    # published nothing, and read "done" (DEFECTS 739); it holds its document once the published folder is there
+    is_finalize_failed = (record.get("phases") or {}).get(output_contract.FINALIZE_PHASE) in _FAILED_PHASE_STATES
+    has_document = ((folder / output_contract.SUMMARY_FILE).is_file()
+                    and (not is_finalize_failed or document_folder_service.find_published_dir(folder) is not None))
     status = "running" if is_live else record.get("status", "no run record")
     # a run asked for some phases only (`--to 2`) records its own range complete; the run itself is not, until every
     # phase the document depends on is ("complete" was once shown on a run stopped after phase 2)

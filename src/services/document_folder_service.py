@@ -34,7 +34,7 @@ from utils import document_text_utils
 from utils import json_store_utils
 
 __all__ = ["set_aside_removed_figures", "restore_removed_figures", "build_published_name", "render_published_front_matter",
-           "build_document_dir", "build_document_path", "build_figure_file_name", "write_document_folder"]
+           "find_published_dir", "build_document_dir", "build_document_path", "build_figure_file_name", "write_document_folder"]
 
 
 # Inside the review's removed-figures folder: which files were moved there and which were renamed after them
@@ -143,7 +143,7 @@ def render_published_front_matter(paths: RunPaths) -> str:
     return document_name_utils.render_front_matter(request=request)
 
 
-def _find_published_dir(output_root: Path) -> Path | None:
+def find_published_dir(output_root: Path) -> Path | None:
     """The folder phase 4 already published in the run folder (`<name>/<name>.md` beside its provenance), or None."""
 
     for folder in sorted(output_root.iterdir()) if output_root.is_dir() else []:
@@ -159,7 +159,7 @@ def build_document_dir(paths: RunPaths) -> Path:
     publishes into it and phase 5 edits it. Derived again after the run folder was renamed to its AI name, the name
     lost its date and the published folder was not found: 42 renamed runs were left out of a download (DEFECTS 738)."""
 
-    published = _find_published_dir(paths.output_root)
+    published = find_published_dir(paths.output_root)
     if published is not None:
         return published
     name = build_published_name(paths, paths.summary.read_text(encoding="utf-8"))

@@ -926,6 +926,38 @@ def test_an_inbox_video_run_by_hand_under_another_folder_is_not_new():
                   and items["Gateway.mp4"]["empty_runs"] == [], str(items["Weekly.mp4"]))
 
 
+def test_a_run_whose_document_writing_failed_before_publishing_is_not_done_defect():
+    # An inbox video read "done" while its run's phase 4 had failed: phase 4's own document file was there, nothing
+    # was published. Now such a run is started until its published folder is there.
+    root = Path(tempfile.mkdtemp())
+    inbox_root = root / "inbox"
+    inbox_root.mkdir()
+    (inbox_root / "AcmeSync.mp4").write_bytes(b"video")
+    folder = root / "output" / "acme-review"
+    paths = RunPaths(repository=inbox_root, module="AcmeSync.mp4", output_root_override=folder)
+    store = run_store_service.RunStore.create(paths.run_state("2026-10-01_09-00"),
+                                              RunIdentity.for_run("2026-10-01_09-00", paths), budgets={}, models=[])
+    store.data["phases"] = {"transcribe": "complete", "frames_preparing": "complete", "frames_processing": "complete",
+                            "finalize": "failed"}
+    store.save()
+    (folder / output_contract.SUMMARY_FILE).write_text("# AcmeSync", encoding="utf-8")
+    (folder / output_contract.TRANSCRIPT_FILE).write_text('{"segments": []}', encoding="utf-8")
+    previous = _swap_run_roots({"knowledge": root / "knowledge", "output": root / "output"})
+    try:
+        run_status_service.clear_shared_run_list()
+        state = run_status_service.list_inbox_items(inbox_root, root / "knowledge")[0]["state"]
+        published = folder / "acme-review-doc"
+        published.mkdir()
+        (published / "acme-review-doc.md").write_text("# AcmeSync", encoding="utf-8")
+        (published / output_contract.DOCUMENT_PROVENANCE_FILE).write_text("{}", encoding="utf-8")
+        run_status_service.clear_shared_run_list()
+        state_published = run_status_service.list_inbox_items(inbox_root, root / "knowledge")[0]["state"]
+    finally:
+        _swap_run_roots(previous)
+    harness.check("phase 4 failed with nothing published: the video is started, not done", state == "started", state)
+    harness.check("once its document is published, it is done", state_published == "done", state_published)
+
+
 def test_a_started_run_names_the_phase_its_own_page_would_resume_from():
     root = Path(tempfile.mkdtemp())
     # the record says phases 1 to 3 are complete (a PDF's phase 3 writes no file of its own), and no phase file is on
