@@ -13,6 +13,34 @@ on your machine and are mounted into the container, so the image stays small and
 | `ui/` | `/data/ui` | the queue and the console of each job |
 | `models/` | `/models` | downloaded models (`I2K_MODELS_DIR`, and `HF_HOME` for the Hugging Face cache) |
 
+## Before you start
+
+`podman compose` needs a compose program beside Podman, and Podman's installer brings none, so install one with
+`pip install podman-compose` (or install Docker Compose). On Windows, install Podman from its installer on podman.io,
+which needs WSL 2 (`wsl --install`, as an administrator, once). Since `podman-compose` is a Python program, install
+Python first and open a new terminal, then start Podman's Linux machine before each session:
+
+```powershell
+winget install -e --id Python.Python.3.12 --scope user   # once, then open a new terminal
+python -m pip install --user podman-compose           # once
+$scripts = python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))"
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$scripts", 'User')   # once
+podman machine init                                   # once
+podman machine start
+```
+
+The `pip` line and the two after it put `podman-compose` in a folder on your `Path`, where `podman compose` finds it
+once you open a new terminal.
+
+When `podman machine start` stops with "route state is missing a default route", the machine's network was left
+broken when its last terminal closed. Do what the message says, then start it again:
+
+```powershell
+podman machine stop
+wsl --shutdown
+podman machine start
+```
+
 ## Start
 
 With Podman (Docker works the same with `docker` in place of `podman`):
