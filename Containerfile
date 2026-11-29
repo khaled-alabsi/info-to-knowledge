@@ -18,12 +18,12 @@ RUN npm run build
 FROM docker.io/library/python:3.12.8-slim-bookworm
 
 # ffmpeg cuts and decodes the video, tesseract reads text on frames and scanned pages, pandoc reads Word, PowerPoint and
-# OpenDocument files. Set WITH_OFFICE_TOOLS=1 to add LibreOffice Impress (`soffice`, turns .odt and slides into .docx
+# OpenDocument files, procps (`ps`) and lsof find a run's processes for the page's run list and a reset. Set WITH_OFFICE_TOOLS=1 to add LibreOffice Impress (`soffice`, turns .odt and slides into .docx
 # and PDF) and librsvg (`rsvg-convert`, draws SVG pictures): about 700 MB more.
 ARG WITH_OFFICE_TOOLS=0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu pandoc \
+        ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu pandoc procps lsof \
     && if [ "$WITH_OFFICE_TOOLS" = "1" ]; then \
         apt-get install -y --no-install-recommends libreoffice-impress librsvg2-bin; \
     fi \
