@@ -23,6 +23,7 @@ from support import harness
 import config as app_config
 from graph import graph_state
 from graph.nodes import process_frames_node
+from graph.nodes.chain_attempt_loop.nodes import invoke_chain_node
 from models import output_contract
 from models import validation_report
 from models.attempt_request import AttemptRequest
@@ -752,3 +753,72 @@ def test_a_batch_holding_part_of_its_call_range_takes_no_account_of_that_call_de
     items = [ctx.store.get_item(f"frame-{index:03d}") for index in range(3)]
     harness.check("part of the range takes no account", not process_frames_node._is_whole_range(ctx, "frames-000-002", items[:2]))
     harness.check("the whole range takes it", process_frames_node._is_whole_range(ctx, "frames-000-002", items))
+
+
+def _build_answer_with_fenced_comment() -> str:
+    """A batch's answer of frames 1 and 2, frame 2's diagram holding a line that starts with `# `."""
+
+    diagram = "```mermaid\nflowchart LR\n# install the package\n  A --> B\n```"
+    second = dict(frame_batch_fixtures.RECORD, frame=2, diagram=diagram)
+
+    return fakes.frame_notes(frames=[dict(frame_batch_fixtures.RECORD, frame=1), second]).content
+
+
+def test_a_frame_whose_code_block_holds_a_hash_line_is_dropped_and_kept_whole_defect():
+    # The defect: the answer was cut into documents at every line starting `# `, fenced ones too, so a frame redone by
+    # its continuation left its second half behind with a stray fence. The fix: a fenced line stays in its document.
+    text = _build_answer_with_fenced_comment()
+    dropped = invoke_chain_node._drop_frame_documents(text=text,
+                                                      numbers={2})
+    harness.check("dropping frame 2 drops all of it", "# install" not in dropped and "```" not in dropped, dropped)
+    harness.check("and keeps frame 1", "# Frame 1" in dropped, dropped)
+    parsed = {"frames": [{"frame": 1}, {"frame": 2}]}
+    kept = invoke_chain_node._keep_missing_documents(text=text,
+                                                     parsed=parsed,
+                                                     redone=set())
+    harness.check("a continuation repeating both written frames adds nothing", kept == "", kept)
+
+
+def _build_first_half_and_go_on(go_on_suffix: str = "",
+                                go_on_finish: str = "stop") -> tuple:
+    """A batch's first answer writing frame 0 and the account, and the continuation writing frame 1."""
+
+    first = fakes.frame_notes(frames=[{**frame_batch_fixtures.RECORD, "frame": 0}],
+                              batch_summary=frame_batch_fixtures.BATCH_SUMMARY,
+                              atmosphere=frame_batch_fixtures.ATMOSPHERE)
+    go_on = fakes.frame_notes(frames=[{**frame_batch_fixtures.RECORD, "frame": 1, "facts": [SECOND_FACT]}])
+    go_on = type(go_on)(content=str(go_on.content) + go_on_suffix, response_metadata={"done_reason": go_on_finish})
+
+    return first, go_on
+
+
+def test_a_continuation_cut_at_the_limit_gives_the_merged_answer_its_cut_defect():
+    # The defect: the merged answer kept the first call's normal stop, so a continuation cut at the output limit was
+    # accepted. The fix: the merged answer ends the way its continuation ended.
+    first, go_on = _build_first_half_and_go_on(go_on_finish="length")
+    whole = fakes.frame_notes(frames=[{**frame_batch_fixtures.RECORD, "frame": 0},
+                                      {**frame_batch_fixtures.RECORD, "frame": 1, "facts": [SECOND_FACT]}],
+                              batch_summary=frame_batch_fixtures.BATCH_SUMMARY,
+                              atmosphere=frame_batch_fixtures.ATMOSPHERE)
+    ctx = frame_batch_fixtures.load_run_context(fakes.scripted(first, go_on, whole, whole), count=2)
+    with fx.critique_switches(is_critique_on=False):
+        frame_batch_fixtures.run_frames_processing(ctx, ["frame-000", "frame-001"], frames_per_call=2)
+    attempts = ctx.store.list_attempts_for("frames_processing", "frames-000-001")
+    first_codes = {finding["code"] for finding in attempts[0]["validation"]["findings"]} if attempts else set()
+    harness.check("the first attempt is refused as cut", "RESPONSE_CUT_AT_LIMIT" in first_codes, str(first_codes))
+
+
+def test_a_report_written_in_a_continuation_is_recorded_defect():
+    # The defect: only the first reply's `# Feedback` was recorded, so a report in the continuation was lost
+    feedback = ("\n\n# Feedback\n\n## Kind\nunclear_instruction\n\n## Summary\nthe rule on repeated slides can be read "
+                "two ways\n\n## Detail\nIt says outline it whole, and also write only what it adds.")
+    first, go_on = _build_first_half_and_go_on(go_on_suffix=feedback)
+    model = fakes.scripted(first, go_on, fakes.nothing_open())
+    ctx = frame_batch_fixtures.load_run_context(model, count=2)
+    with fx.critique_switches(is_critique_on=False):
+        frame_batch_fixtures.run_frames_processing(ctx, ["frame-000", "frame-001"], frames_per_call=2)
+    harness.check("the batch took its first answer, the continuation and the open questions", model.call_count == 3,
+                  f"calls={model.call_count}")
+    report = ctx.paths.output_root / output_contract.WORKER_FEEDBACK_FILE
+    text = report.read_text(encoding="utf-8") if report.is_file() else ""
+    harness.check("the continuation's report is in worker-feedback.md", "read two ways" in text, text[:400])

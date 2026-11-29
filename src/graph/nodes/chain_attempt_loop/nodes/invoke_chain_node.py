@@ -50,8 +50,7 @@ FINISH_REPLY_FILE = "finish-reply.md"
 LIVE_GO_ON_FILE = "go-on-live.md"
 # The kinds whose answer goes on when it ended with parts missing: a batch of frames
 GOES_ON = {"frame_batch"}
-# Where each document of an answer starts, and a frame's document heading with its number
-_DOCUMENT_START = re.compile(r"(?m)^(?=# )")
+# A frame's document heading with its number
 _FRAME_HEADING = re.compile(r"# Frame (\d+)\b")
 
 
@@ -265,7 +264,7 @@ def _drop_frame_documents(text: str,
                           numbers: set[int]) -> str:
     """`text` without the documents of the frames `numbers`, which their continuation writes again whole."""
 
-    kept = [document for document in _DOCUMENT_START.split(text)
+    kept = [document for document in frame_markdown_utils.split_documents(text=text)
             if not ((heading := _FRAME_HEADING.match(document)) and int(heading.group(1)) in numbers)]
 
     return "".join(kept)
@@ -281,7 +280,7 @@ def _keep_missing_documents(text: str,
     written = {record.get("frame") for record in parsed.get("frames") or [] if isinstance(record, dict)} - redone
     has_account = bool(str(parsed.get("batch_summary") or "").strip())
     kept = []
-    for document in _DOCUMENT_START.split(text):
+    for document in frame_markdown_utils.split_documents(text=text):
         heading = _FRAME_HEADING.match(document)
         if heading and int(heading.group(1)) in written:
             continue
@@ -290,6 +289,52 @@ def _keep_missing_documents(text: str,
         kept.append(document.strip())
 
     return "\n\n".join(document for document in kept if document)
+
+
+def _add_tokens(first: int | None,
+                second: int | None) -> int | None:
+    """Both calls' token counts added; unknown when neither host reported one."""
+
+    if first is None and second is None:
+        return None
+
+    return (first or 0) + (second or 0)
+
+
+def _merge_follow_up(ctx: RunContext,
+                     first: ChainCallResult,
+                     more: ChainCallResult,
+                     text: str,
+                     parsed: dict,
+                     parsing_error: str,
+                     name: str) -> ChainCallResult:
+    """The first call's result with its follow-up read into it: the merged text, how the follow-up ended, both calls'
+    time and tokens, and every report the follow-up wrote under `# Feedback` recorded."""
+
+    _record_worker_feedback(ctx=ctx,
+                            reply_text=more.text,
+                            name=name)
+
+    return dataclasses.replace(first,
+                               text=text,
+                               parsed=parsed,
+                               parsing_error=parsing_error,
+                               finish_reason=more.finish_reason,
+                               duration_s=first.duration_s + more.duration_s,
+                               prompt_tokens=_add_tokens(first=first.prompt_tokens, second=more.prompt_tokens),
+                               output_tokens=_add_tokens(first=first.output_tokens, second=more.output_tokens))
+
+
+def _is_follow_up_failed(ctx: RunContext,
+                         more: ChainCallResult,
+                         what: str) -> bool:
+    """Whether the follow-up call failed at the host; the console then names the host's error."""
+
+    if more.outcome == call_outcome_vocabulary.CALL_COMPLETED:
+        return False
+    ctx.log.warning(f"  {what}: the follow-up call failed ({more.outcome}: {more.detail}); the first answer stands")
+
+    return True
 
 
 def _finish_short_answer(ctx: RunContext,
@@ -310,7 +355,13 @@ def _finish_short_answer(ctx: RunContext,
     go_on_messages = [*call.messages, AIMessage(content=result.text), go_on]
     more = chain_dispatch_service.invoke_chain(ctx.model, _build_call_spec(
         ctx, job, LIVE_GO_ON_FILE, chain_dispatch_service.select_reasoning_effort(job.job_kind)), go_on_messages)
-    kept =_keep_missing_documents(text=more.text, parsed=result.parsed or {}, redone=redone)
+    if _is_follow_up_failed(ctx=ctx,
+                            more=more,
+                            what=f"{call.name} attempt {state['attempt']}: its answer ended without {missing}"):
+        return
+    kept = _keep_missing_documents(text=more.text,
+                                   parsed=result.parsed or {},
+                                   redone=redone)
     whole_text = f"{_drop_frame_documents(text=result.text, numbers=redone).rstrip()}\n\n{kept}"
     parsed, parsing_error = chain_dispatch_service.MARKDOWN_READERS[job.job_kind](whole_text)
     is_whole = parsed is not None and not _describe_missing_parts(request=call.request, parsed=parsed)
@@ -318,8 +369,13 @@ def _finish_short_answer(ctx: RunContext,
                     + (f"it wrote them in {more.duration_s:.0f} s" if is_whole else "it still lacks a part"))
     if parsed is None:
         return
-    whole = dataclasses.replace(result, text=whole_text, parsed=parsed, parsing_error=parsing_error,
-                                duration_s=result.duration_s + more.duration_s)
+    whole = _merge_follow_up(ctx=ctx,
+                             first=result,
+                             more=more,
+                             text=whole_text,
+                             parsed=parsed,
+                             parsing_error=parsing_error,
+                             name=call.name)
     _record_call(ctx, job, state, AttemptCallSpec(call.name, call.request, [*go_on_messages, AIMessage(content=more.text)]),
                  whole)
 
@@ -354,6 +410,10 @@ def _answer_named_rules(ctx: RunContext,
     go_on_messages = [*call.messages, AIMessage(content=result.text), go_on]
     more = chain_dispatch_service.invoke_chain(ctx.model, _build_call_spec(
         ctx, job, LIVE_GO_ON_FILE, chain_dispatch_service.select_reasoning_effort(job.job_kind)), go_on_messages)
+    if _is_follow_up_failed(ctx=ctx,
+                            more=more,
+                            what=f"{call.name} attempt {state['attempt']}: it changed nothing past its critique rules"):
+        return
     parsed, parsing_error = chain_dispatch_service.MARKDOWN_READERS[job.job_kind](more.text)
     ctx.log.warning(f"  {call.name} attempt {state['attempt']}: it changed nothing past {len(names)} critique rule(s); "
                     + ("asked again, " + ("it still changes nothing" if parsed and parsed.get("is_nothing_to_change")
@@ -361,8 +421,13 @@ def _answer_named_rules(ctx: RunContext,
                        if parsed is not None else f"asked again, its answer did not parse ({parsing_error})"))
     if parsed is None:
         return
-    whole = dataclasses.replace(result, text=more.text, parsed=parsed, parsing_error=parsing_error,
-                                duration_s=result.duration_s + more.duration_s)
+    whole = _merge_follow_up(ctx=ctx,
+                             first=result,
+                             more=more,
+                             text=more.text,
+                             parsed=parsed,
+                             parsing_error=parsing_error,
+                             name=call.name)
     _record_call(ctx, job, state, AttemptCallSpec(call.name, call.request, [*go_on_messages, AIMessage(content=more.text)]),
                  whole)
 
@@ -380,14 +445,23 @@ def _finish_thinking_only(ctx: RunContext,
     go_on_messages = [*call.messages, AIMessage(content=result.thinking), go_on]
     more = chain_dispatch_service.invoke_chain(ctx.model, _build_call_spec(
         ctx, job, LIVE_GO_ON_FILE, chain_dispatch_service.select_reasoning_effort(job.job_kind)), go_on_messages)
+    if _is_follow_up_failed(ctx=ctx,
+                            more=more,
+                            what=f"{call.name} attempt {state['attempt']}: its reply ended inside its thinking"):
+        return
     parsed, parsing_error = chain_dispatch_service.MARKDOWN_READERS[job.job_kind](more.text)
     ctx.log.warning(f"  {call.name} attempt {state['attempt']}: its reply ended inside its thinking; asked for the "
                     + (f"answer, it wrote it in {more.duration_s:.0f} s" if parsed is not None
                        else f"answer, it still wrote none that parses ({parsing_error})"))
     if parsed is None:
         return
-    whole = dataclasses.replace(result, text=more.text, parsed=parsed, parsing_error=parsing_error,
-                                duration_s=result.duration_s + more.duration_s)
+    whole = _merge_follow_up(ctx=ctx,
+                             first=result,
+                             more=more,
+                             text=more.text,
+                             parsed=parsed,
+                             parsing_error=parsing_error,
+                             name=call.name)
     _record_call(ctx, job, state, AttemptCallSpec(call.name, call.request, [*go_on_messages, AIMessage(content=more.text)]),
                  whole)
     _finish_short_answer(ctx, job, state, call, whole)

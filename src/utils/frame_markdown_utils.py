@@ -25,7 +25,7 @@ from schemas import frame_record
 from utils import feedback_report_utils
 from utils import mermaid_text_utils
 
-__all__ = ["split_pointer_head", "fill_pointer_parts", "drop_answered_questions", "move_restated_answers_to_open", "read_pointed_frame", "mark_unsaid_screen_quotes", "normalise_speech", "read_feedback", "unwrap_code_entry", "THINKING_BLOCK", "parse_answer", "render_frame_document", "render_addition_document",
+__all__ = ["split_pointer_head", "fill_pointer_parts", "drop_answered_questions", "move_restated_answers_to_open", "read_pointed_frame", "mark_unsaid_screen_quotes", "normalise_speech", "read_feedback", "unwrap_code_entry", "THINKING_BLOCK", "parse_answer", "split_documents", "render_frame_document", "render_addition_document",
            "render_batch_document", "render_second_pass_document", "render_stored_notes", "render_notes_to_review", "render_frame_data",
            "render_batch_data", "is_screen_pointer", "read_screen_parts", "normalise_screen_indentation",
            "list_screen_quotes", "list_opening_and_recurring_text", "find_screen_title", "unwrap_answer_fence",
@@ -155,6 +155,25 @@ def _is_closed_later(lines: list[str],
             return False
 
     return False
+
+
+def split_documents(text: str) -> list[str]:
+    """The answer's `# ` documents as written, each from its heading to the next, the text before the first heading
+    first; a `# ` line inside a fenced block stays in its document, as `parse_answer` reads it."""
+
+    lines = text.splitlines(keepends=True)
+    document_list: list[list[str]] = [[]]
+    is_fenced = False
+    for index, line in enumerate(lines):
+        if not is_fenced and _DOCUMENT.match(line) and document_list[-1]:
+            document_list.append([])
+        # The same fence rule as `_split_by`: a bare fence no later fence closes is a stray mark
+        if line.strip().startswith(_FENCE) and (is_fenced or line.strip() != _FENCE
+                                                or _is_closed_later(lines, index, _DOCUMENT)):
+            is_fenced = not is_fenced
+        document_list[-1].append(line)
+
+    return ["".join(document) for document in document_list if document]
 
 
 def _trim(lines: list[str]) -> list[str]:
