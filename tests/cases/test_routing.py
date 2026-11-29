@@ -70,6 +70,15 @@ def test_a_run_that_starts_after_the_loop_never_enters_it():
     harness.check("and the loop-back edge agrees", routing.route_after_frames_processing(only_finalize) == "finalize")
 
 
+def test_a_resumed_text_only_pdf_whose_phase_3_blocked_stops_after_phase_2_defect():
+    # Phase 2 of a text-only PDF with figures closes phase 3 and hands back its blocked frames; the video route ended the
+    # run there, the speech route did not look and sent the run on to the notes (DEFECTS 750)
+    blocked = _build_state(queue=[], blocked=["frame-003"])
+    harness.check("the video route stops", routing.route_after_frames_preparing(blocked) == "done")
+    harness.check("the speech route stops too", routing.route_after_speech_structuring(blocked) == "done",
+                  routing.route_after_speech_structuring(blocked))
+
+
 def test_a_blocked_frame_stops_the_run_instead_of_writing_a_document_with_a_hole():
     """The owner, 2026-09-28: "the run should stop on blocking, not continue to next step". Phases 4, 5 and 6 are all
     built on the frames' notes, so one frame without notes ends the run; the cause is fixed and the run resumed."""

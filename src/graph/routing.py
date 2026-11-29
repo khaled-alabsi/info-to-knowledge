@@ -125,6 +125,10 @@ def route_after_speech_structuring(state: RunState) -> Literal["frames_processin
 
     if _read_phase_status(state, "frames_preparing") != "complete":
         return "failed"
+    # A text-only PDF resumed after phase 3 blocked: phase 2 closes phase 3 and hands back its blocked frames, and the
+    # run stops there, as the video route does
+    if state.get("blocked"):
+        return "done"
     if is_phase_selected(state, FRAMES_PROCESSING_PHASE_NUMBER) and _has_frames_left(state):
         return "frames_processing"
     if is_phase_selected(state, FRAMES_PROCESSING_PHASE_NUMBER) and _read_phase_status(state, "frames_processing") != "complete":
