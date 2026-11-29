@@ -31,7 +31,7 @@ from utils import cleanup_block_utils
 from utils import document_edit_utils
 from utils import process_utils
 
-__all__ = ["CHAT_DIR", "INSTRUCTION_STEP", "build_tool_specs", "queue_chat_message", "has_waiting_message", "start_worker",
+__all__ = ["CHAT_DIR", "INSTRUCTION_STEP", "build_tool_specs", "queue_chat_message", "cancel_chat_message", "has_waiting_message", "start_worker",
            "answer_waiting_messages", "describe_chat", "set_conversation_aside", "set_process_starter", "build_paths"]
 
 CHAT_DIR = "document-chat"
@@ -104,6 +104,13 @@ def queue_chat_message(output_root: Path,
 
     worker_message_service.queue_message(_build_chat_path(output_root, _MESSAGES_FILE),
                                          {"text": text, "role": "user", "is_question": True})
+
+
+def cancel_chat_message(output_root: Path,
+                        index: int) -> bool:
+    """Take back the chat's message number `index` before the worker reads it; False once the worker has it."""
+
+    return worker_message_service.cancel_message(_build_chat_path(output_root, _MESSAGES_FILE), index)
 
 
 def has_waiting_message(output_root: Path) -> bool:

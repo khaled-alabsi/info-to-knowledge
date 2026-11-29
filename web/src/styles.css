@@ -1715,6 +1715,9 @@ summary.provider-set-head::-webkit-details-marker, summary.server-card-head::-we
 .part-live ol.chat-list li.chat-note { gap: 2px; padding: 6px 10px; border-left: 3px solid var(--border-strong); background: var(--surface-2); border-radius: 4px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-note-head { font-size: 12px; color: var(--muted); white-space: normal; }
 .chat-state { align-self: flex-end; font-size: 12px; color: var(--muted); }
+/* a waiting message's Cancel sits after its state; a cancelled message is struck through, so it never reads as sent */
+.chat-cancel { margin-left: 8px; display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+li.cancelled .chat-bubble.you, li.chat-note.cancelled { text-decoration: line-through; opacity: 0.6; }
 .chat-empty { margin: 0; padding: 16px 12px; text-align: center; color: var(--muted); }
 .chat-composer { display: flex; align-items: flex-end; gap: 6px; padding: 6px 6px 6px 12px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface); }
 .chat-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

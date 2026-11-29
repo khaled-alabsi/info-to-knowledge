@@ -273,6 +273,10 @@ export interface PassPartMessage {
   role: "user" | "system";
   is_question: boolean;
   is_sent: boolean;
+  // its place in the run's message file, which a cancel names; none from a server older than the cancel
+  index?: number;
+  // taken back by the person before the worker read it
+  is_cancelled?: boolean;
   // when the worker took it, in seconds; none for one taken before the time was kept
   sent_at?: number | null;
   answer: string;

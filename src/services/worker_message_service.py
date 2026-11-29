@@ -12,7 +12,7 @@ from pathlib import Path
 from models import output_contract
 from utils import json_lines_utils
 
-__all__ = ["build_phase_messages_path", "queue_message", "take_waiting", "list_waiting", "record_reply", "list_messages",
+__all__ = ["build_phase_messages_path", "queue_message", "cancel_message", "take_waiting", "list_waiting", "record_reply", "list_messages",
            "render_user_text", "render_system_text", "is_system_message"]
 
 _SYSTEM_ROLE = "system"
@@ -53,6 +53,16 @@ def _write_state(path: Path,
     written.replace(state_path)
 
 
+def _build_cancelled_path(path: Path) -> Path:
+    # written by the server alone, so a cancel never races the job's own state file
+    return path.with_suffix(".cancelled.jsonl")
+
+
+def _read_cancelled(path: Path) -> set[int]:
+    return {int(row["index"]) for row in json_lines_utils.read_json_lines(_build_cancelled_path(path))
+            if isinstance(row.get("index"), int)}
+
+
 def queue_message(path: Path,
                   message: dict) -> None:
     """Keep `message` ({"text", "role", "is_question"}) for the job to take before its next call."""
@@ -60,27 +70,47 @@ def queue_message(path: Path,
     json_lines_utils.append_json_line(path, {"at": time.time(), **message})
 
 
-def list_waiting(path: Path) -> list[dict]:
-    """The messages the worker has not got yet, oldest first."""
+def cancel_message(path: Path,
+                   index: int) -> bool:
+    """Take back message number `index` (its place in the file, from 0) before the worker gets it; False when the worker
+    already took it, it was cancelled already, or there is no such message. The owner: "i want to be able to cancel
+    this", of a message waiting for the worker's next call."""
 
-    return json_lines_utils.read_json_lines(path)[_read_state(path)["sent"]:]
+    count = len(json_lines_utils.read_json_lines(path))
+    if not _read_state(path)["sent"] <= index < count or index in _read_cancelled(path):
+        return False
+    json_lines_utils.append_json_line(_build_cancelled_path(path), {"index": index, "at": time.time()})
+
+    return True
+
+
+def list_waiting(path: Path) -> list[dict]:
+    """The messages the worker has not got yet and the person has not cancelled, oldest first."""
+
+    state, cancelled = _read_state(path), _read_cancelled(path)
+    lines = json_lines_utils.read_json_lines(path)
+
+    return [message for index, message in enumerate(lines) if index >= state["sent"] and index not in cancelled]
 
 
 def take_waiting(path: Path) -> list[dict]:
-    """The messages waiting, recorded as sent."""
+    """The messages waiting, recorded as sent; a cancelled one is passed over and never reaches the worker."""
 
-    state = _read_state(path)
-    waiting = json_lines_utils.read_json_lines(path)[state["sent"]:]
-    if not waiting:
+    state, cancelled = _read_state(path), _read_cancelled(path)
+    lines = json_lines_utils.read_json_lines(path)
+    if len(lines) <= state["sent"]:
         return []
-    questions = [state["sent"] + index for index, message in enumerate(waiting) if message.get("is_question")]
+    numbered = [(index, lines[index]) for index in range(state["sent"], len(lines)) if index not in cancelled]
+    waiting = [message for _, message in numbered]
+    questions = [index for index, message in numbered if message.get("is_question")]
     state["open"] = [*state["open"], *questions]
     # when the worker took each one, so its live panel marks the turn it reached (the owner: "the turn should have some
     # visiual marker, that show that a user message is recived in the turn")
     taken_at = time.time()
-    taken_dict = {str(state["sent"] + index): taken_at for index in range(len(waiting))}
+    taken_dict = {str(index): taken_at for index, _ in numbered}
     state["sent_at"] = {**state.get("sent_at", {}), **taken_dict}
-    state["sent"] += len(waiting)
+    # a cancelled message is counted as passed, so it is never waiting again
+    state["sent"] = len(lines)
     _write_state(path, state)
 
     return waiting
@@ -97,13 +127,14 @@ def record_reply(path: Path,
 
 
 def list_messages(path: Path) -> list[dict]:
-    """Each message, whether the worker got it and when (`sent_at`, none for one taken before that was kept), and its
-    answer when it was a question and has one."""
+    """Each message with its `index` (what a cancel names), whether the worker got it and when (`sent_at`, none for one
+    taken before that was kept), whether the person cancelled it, and its answer when it was a question and has one."""
 
-    state = _read_state(path)
+    state, cancelled = _read_state(path), _read_cancelled(path)
     sent_at = state.get("sent_at", {})
 
-    return [{**message, "is_sent": index < state["sent"], "sent_at": sent_at.get(str(index)),
+    return [{**message, "index": index, "is_cancelled": index in cancelled,
+             "is_sent": index < state["sent"] and index not in cancelled, "sent_at": sent_at.get(str(index)),
              "answer": state["answers"].get(str(index), "")}
             for index, message in enumerate(json_lines_utils.read_json_lines(path))]
 

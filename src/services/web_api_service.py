@@ -833,6 +833,58 @@ def write_to_document_pass_part(root: str,
     return document_pass_service.describe_part_activity(folder, number, time.time())
 
 
+def _refuse_taken_message(is_cancelled: bool) -> None:
+    """A cancel the worker beat to the message is refused by name, so the page can say why."""
+
+    if not is_cancelled:
+        raise HTTPException(status_code=409, detail="the worker already has this message")
+
+
+@router.post("/runs/{root}/{name}/document-pass/parts/{number}/messages/{index}/cancel")
+def cancel_document_pass_message(root: str,
+                                 name: str,
+                                 number: int,
+                                 index: int) -> dict:
+    """Take back message `index` to phase 7's part `number` before its worker reads it."""
+
+    folder = _resolve_folder(root, name)
+    path = document_pass_service.build_part_messages_path(output_root=folder,
+                                                          number=number)
+    _refuse_taken_message(is_cancelled=worker_message_service.cancel_message(path=path,
+                                                                             index=index))
+
+    return document_pass_service.describe_part_activity(folder, number, time.time())
+
+
+@router.post("/runs/{root}/{name}/phases/{number}/worker/messages/{index}/cancel")
+def cancel_phase_worker_message(root: str,
+                                name: str,
+                                number: int,
+                                index: int) -> dict:
+    """Take back message `index` to the worker of phase `number` before it reads it."""
+
+    folder = _resolve_folder(root, name)
+    is_cancelled = worker_live_service.cancel_phase_message(output_root=folder,
+                                                            number=number,
+                                                            index=index)
+    _refuse_taken_message(is_cancelled=is_cancelled)
+
+    return worker_live_service.describe_phase_worker(folder, number, time.time())
+
+
+@router.post("/runs/{root}/{name}/document-chat/messages/{index}/cancel")
+def cancel_document_chat_message(root: str,
+                                 name: str,
+                                 index: int) -> dict:
+    """Take back the chat's message `index` before its worker reads it."""
+
+    folder = _resolve_folder(root, name)
+    _refuse_taken_message(is_cancelled=document_chat_service.cancel_chat_message(output_root=folder,
+                                                                                 index=index))
+
+    return document_chat_service.describe_chat(folder, time.time())
+
+
 @router.get("/runs/{root}/{name}/phases/{number}/worker")
 def read_phase_worker(root: str,
                       name: str,

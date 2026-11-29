@@ -183,6 +183,31 @@ for (const size of SCREEN_WIDTHS) {
     await expectInsideScreen(page, panel);
     await page.screenshot({ path: `../temp/worker-live-widths/document-chat-${size.width}.png` });
   });
+
+  test(`a message waiting for the worker's next call can be cancelled defect at ${size.width}`, async ({ page, api }) => {
+    // The owner could not take back a message still waiting for the worker ("i want to be able to cancel this"); a
+    // waiting message now has Cancel, and once cancelled it reads so and offers no Cancel
+    await page.setViewportSize(size);
+    answerArtifacts(api);
+    const waiting = { at: null, text: "Draw the Gateway flow.", role: "user", is_question: true, is_sent: false, index: 0,
+      is_cancelled: false, answer: "" };
+    api.answer("GET /runs/output/gateway-review/document-chat", { json: { ...CHAT, steps: [], messages: [waiting] } });
+    api.answer("POST /runs/output/gateway-review/document-chat/messages/0/cancel",
+      { json: { ...CHAT, steps: [], messages: [{ ...waiting, is_cancelled: true }] } });
+    await openDoneRun(page);
+    await page.getByRole("tab", { name: "Artifacts" }).click();
+    await page.getByRole("button", { name: "Chat about this document" }).click();
+    const panel = page.getByRole("dialog", { name: "Chat about this document" });
+    const list = panel.getByRole("list", { name: "messages to the document chat" });
+    await expect(list).toContainText("waiting for its next call");
+    await expectInsideScreen(page, panel.getByRole("button", { name: "Cancel" }));
+    await page.screenshot({ path: `../temp/worker-live-widths/chat-cancel-before-${size.width}.png` });
+    await panel.getByRole("button", { name: "Cancel" }).click();
+    await expect(list).toContainText("cancelled: the worker never got it");
+    await expect(panel.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await expectInsideScreen(page, panel);
+    await page.screenshot({ path: `../temp/worker-live-widths/chat-cancel-after-${size.width}.png` });
+  });
 }
 
 test("the chat is offered on the final document and on no other file defect", async ({ page, api }) => {

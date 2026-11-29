@@ -14,7 +14,8 @@ from services import fast_turn_service
 from services import video_workflow_service
 from services import worker_message_service
 
-__all__ = ["describe_phase_worker", "describe_fast_session", "queue_phase_message", "PHASES_WITH_QUESTIONS"]
+__all__ = ["describe_phase_worker", "describe_fast_session", "queue_phase_message", "cancel_phase_message",
+           "PHASES_WITH_QUESTIONS"]
 
 _THINKING_FILE = "thinking-live.md"
 _THINKING_SHOWN = 30_000
@@ -122,6 +123,16 @@ def queue_phase_message(output_root: Path,
 
     path = worker_message_service.build_phase_messages_path(output_root, _read_phase_name(number))
     worker_message_service.queue_message(path, message)
+
+
+def cancel_phase_message(output_root: Path,
+                         number: int,
+                         index: int) -> bool:
+    """Take back message number `index` to the worker of phase `number` before it reads it; False once it has it."""
+
+    path = worker_message_service.build_phase_messages_path(output_root, _read_phase_name(number))
+
+    return worker_message_service.cancel_message(path, index)
 
 
 def _describe_fast_turns(output_root: Path,

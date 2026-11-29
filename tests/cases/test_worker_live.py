@@ -143,3 +143,24 @@ def test_each_message_names_when_the_worker_took_it_and_one_waiting_names_none()
     shown = worker_message_service.list_messages(path)
     harness.check("the message taken names when", (shown[0]["sent_at"] or 0) >= before, str(shown))
     harness.check("the message still waiting names no time", shown[1]["sent_at"] is None and not shown[1]["is_sent"], str(shown))
+
+
+def test_a_message_cancelled_while_it_waits_never_reaches_the_worker_and_a_taken_one_cannot_be_cancelled_defect():
+    # The owner could not take back a message waiting for the worker's next call ("i want to be able to cancel this");
+    # a cancel now keeps it from the worker, and one the worker already took is refused
+    path = worker_message_service.build_phase_messages_path(Path(tempfile.mkdtemp()), "finalize")
+    worker_message_service.queue_message(path, {"text": "Draw the Gateway flow.", "role": "user", "is_question": True})
+    worker_message_service.queue_message(path, {"text": "Keep the tables.", "role": "user", "is_question": False})
+    harness.check("a waiting message is cancelled", worker_message_service.cancel_message(path, 0))
+    harness.check("a second cancel of it is refused", not worker_message_service.cancel_message(path, 0))
+    harness.check("only the other message still waits",
+                  [message["text"] for message in worker_message_service.list_waiting(path)] == ["Keep the tables."])
+    taken = worker_message_service.take_waiting(path)
+    harness.check("the worker takes only the message not cancelled",
+                  [message["text"] for message in taken] == ["Keep the tables."], str(taken))
+    worker_message_service.record_reply(path, "Noted.")
+    shown = worker_message_service.list_messages(path)
+    harness.check("the cancelled one is shown cancelled, never sent, with no answer",
+                  shown[0]["is_cancelled"] and not shown[0]["is_sent"] and shown[0]["answer"] == "", str(shown))
+    harness.check("a message the worker took cannot be cancelled", not worker_message_service.cancel_message(path, 1))
+    harness.check("nothing waits after the take", worker_message_service.list_waiting(path) == [])

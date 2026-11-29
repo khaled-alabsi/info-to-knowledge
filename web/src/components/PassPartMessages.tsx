@@ -11,6 +11,7 @@ function showBold(text: string) {
 }
 
 function describeState(message: PassPartMessage, isRunning: boolean): string {
+  if (message.is_cancelled) return "cancelled: the worker never got it";
   if (!message.is_sent) return isRunning ? "waiting for its next call" : "not sent: the worker is not running";
   if (!message.is_question) return "the worker has it";
 
@@ -43,6 +44,21 @@ export default function PassPartMessages({ sendPath, label, isRunning, mode, mes
   // added, which get no reply (the owner: "in one it should look like chat and the other ... append message only")
   const shown = messages.filter((message) => message.is_question === isChat);
 
+  // A message the worker has not read yet can be taken back (the owner: "i want to be able to cancel this"); a cancel
+  // the worker beat is refused by the server and its reason shown
+  const cancel = (message: PassPartMessage) => {
+    sendJson<WorkerActivity>(`${sendPath}/${message.index}/cancel`)
+      .then((activity) => { onSent(activity); setError(""); })
+      .catch((reason) => setError(`Not cancelled: ${describeError(reason)}`));
+  };
+  const cancelButton = (message: PassPartMessage) => message.is_sent || message.is_cancelled
+    || message.index === undefined ? null : (
+      <button type="button" className="btn ghost tiny chat-cancel" onClick={() => cancel(message)}
+        title="take this message back before the worker reads it">
+        <Icon name="x" size={12} /> Cancel
+      </button>
+    );
+
   const send = () => {
     setIsSending(true);
     sendJson<WorkerActivity>(sendPath, { text, role: isChat ? "user" : role, is_question: isChat })
@@ -69,16 +85,18 @@ export default function PassPartMessages({ sendPath, label, isRunning, mode, mes
       {shown.length > 0 ? (
         <ol ref={listRef} className="chat-list" aria-label={`messages to ${label}`}>
           {shown.map((message, index) => message.is_question ? (
-            <li key={index}>
+            <li key={index} className={message.is_cancelled ? "cancelled" : undefined}>
               <div className="chat-bubble you">{message.text}</div>
-              {describeState(message, isRunning) && <div className="chat-state">{describeState(message, isRunning)}</div>}
+              {describeState(message, isRunning) && (
+                <div className="chat-state">{describeState(message, isRunning)}{cancelButton(message)}</div>
+              )}
               {message.answer && <div className="chat-bubble worker">{showBold(message.answer)}</div>}
             </li>
           ) : (
             // a message expects no answer, so it is a note across the chat, never a bubble waiting for a reply (the
             // owner: "i choosed send a message and not open a chat, now it look as i expect an answere")
-            <li key={index} className="chat-note">
-              <div className="chat-note-head">Message as {message.role} · {describeState(message, isRunning)}</div>
+            <li key={index} className={message.is_cancelled ? "chat-note cancelled" : "chat-note"}>
+              <div className="chat-note-head">Message as {message.role} · {describeState(message, isRunning)}{cancelButton(message)}</div>
               {message.text}
             </li>
           ))}
