@@ -213,8 +213,14 @@ def _list_repeated_lines(pages: list[str]) -> list[str]:
 
 def _is_same_line(first: str,
                   second: str) -> bool:
-    return abs(len(first) - len(second)) <= len(first) * (1 - _SAME_LINE_RATIO) and (
-        difflib.SequenceMatcher(a=first, b=second).ratio() >= _SAME_LINE_RATIO)
+    if abs(len(first) - len(second)) > len(first) * (1 - _SAME_LINE_RATIO):
+        return False
+    # The two quick ratios are upper bounds of the full one, so testing them first gives the same answer: the full
+    # comparison of every line with every line of every page kept a long PDF busy for hours after its text was read
+    matcher = difflib.SequenceMatcher(a=first, b=second)
+
+    return (matcher.real_quick_ratio() >= _SAME_LINE_RATIO and matcher.quick_ratio() >= _SAME_LINE_RATIO
+            and matcher.ratio() >= _SAME_LINE_RATIO)
 
 
 def _is_repeated(line: str,
