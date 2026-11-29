@@ -12,6 +12,9 @@ pydantic-settings==2.15.0
 # Phase 1, plain code. The versions that ran on this machine against the test video.
 opencv-python==5.0.0.93
 faster-whisper==1.2.1
+# faster-whisper's audio reader. PyAV 19 dropped the `metadata_errors` argument faster-whisper 1.2.1 passes, and a
+# fresh install took it: phase 1 then failed on every recording.
+av==18.1.0
 pydub==0.25.1
 numpy==2.5.3
 
