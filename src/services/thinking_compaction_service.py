@@ -25,7 +25,7 @@ from services import chat_model_service
 from utils import message_content_utils
 
 __all__ = ["list_found_frames", "read_found_mistakes", "keep_summary_rules", "COMPACTION_FILE", "ThinkingCompaction", "bind_summary_call", "is_compacted", "is_settled",
-           "is_nothing_found", "summarise_cut_thinking", "write_compaction"]
+           "is_nothing_found", "summarise_cut_thinking", "describe_cut", "write_compaction"]
 
 COMPACTION_FILE = "compaction.md"
 # The summary's own room: the sections of one batch, never a second copy of the thinking
@@ -177,19 +177,24 @@ def summarise_cut_thinking(model: BaseChatModel | None,
                               duration_s=time.monotonic() - started)
 
 
+def describe_cut(output_tokens: int | None,
+                 is_loop: bool) -> str:
+    """Why a reply's thinking was compacted, as one sentence the console and `compaction.md` both write."""
+
+    if is_loop:
+        return "Stopped because its thinking repeated the same passage"
+    tokens = output_tokens if output_tokens else "an unknown number of"
+
+    return f"Cut at the output limit after {tokens} tokens"
+
+
 def write_compaction(directory: Path,
                      name: str,
-                     output_tokens: int | None,
-                     compaction: ThinkingCompaction,
-                     is_loop: bool = False) -> Path:
+                     reason: str,
+                     compaction: ThinkingCompaction) -> Path:
     """The compaction as its own file in the attempt's log folder: what was cut, and the summary the next attempt gets."""
 
     path = directory / COMPACTION_FILE
-    if is_loop:
-        reason = "Stopped because its thinking repeated the same passage"
-    else:
-        tokens = output_tokens if output_tokens is not None else "an unknown number of"
-        reason = f"Cut at the output limit after {tokens} tokens"
     trimmed_note = " (its last part summarised)" if compaction.is_trimmed else ""
     path.write_text(f"# Compaction of {name}\n\n"
                     f"- {reason}, with {compaction.thinking_chars:,} characters of thinking{trimmed_note}.\n"

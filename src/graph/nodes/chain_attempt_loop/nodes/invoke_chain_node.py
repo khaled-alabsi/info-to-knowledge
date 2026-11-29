@@ -1,5 +1,6 @@
-"""Render the messages, record exactly what was sent, make ONE model call, and put what came back on
-disk: the call log always, the record only when a reply parsed.
+"""Render the messages and make the attempt's model call, then the follow-up calls it needs (the summary of a cut
+thinking and the reply written from it, a go-on, a repair asked to answer its rules); put each on disk: the call log
+always, the record only when a reply parsed.
 
 Everything this node returns is a process fact. None of it decides whether the work was done.
 """
@@ -120,9 +121,9 @@ def _summarise_cut_thinking(ctx: RunContext,
     """The summary of what a cut thinking settled, written into the attempt's `compaction.md`, said on the console."""
 
     is_loop = result.finish_reason == finish_reason_utils.THINKING_LOOPED
-    why = ("stopped: its thinking repeated the same passage" if is_loop
-           else f"cut at the output limit after {result.output_tokens or '?'} tokens while thinking")
-    ctx.log.warning(f"  {name} attempt {state['attempt']}: {why}; compacting its thinking for the next attempt …")
+    reason = thinking_compaction_service.describe_cut(output_tokens=result.output_tokens,
+                                                      is_loop=is_loop)
+    ctx.log.warning(f"  {name} attempt {state['attempt']}: {reason}; compacting its thinking for the next attempt …")
     try:
         compaction = thinking_compaction_service.summarise_cut_thinking(
             ctx.model, _build_call_spec(ctx, job, LIVE_COMPACTION_FILE), result.thinking)
@@ -130,8 +131,10 @@ def _summarise_cut_thinking(ctx: RunContext,
         ctx.log.warning(f"  {name} attempt {state['attempt']}: the summary call failed ({type(exc).__name__}: {exc}); "
                         f"the next attempt opens with no summary")
         return ""
-    path = thinking_compaction_service.write_compaction(job.handles.log.directory, name, result.output_tokens, compaction,
-                                                        is_loop)
+    path = thinking_compaction_service.write_compaction(directory=job.handles.log.directory,
+                                                        name=name,
+                                                        reason=reason,
+                                                        compaction=compaction)
     ctx.log.warning(f"  {name} attempt {state['attempt']}: compacted {compaction.thinking_chars:,} characters of "
                     f"thinking into {len(compaction.summary.split())} words in {compaction.duration_s:.0f} s ({path.name})")
 
@@ -162,11 +165,47 @@ def _keep_summary_rules(finished: ChainCallResult,
     return dataclasses.replace(finished, parsed=parsed, text=text)
 
 
+def _write_critique_from_summary(ctx: RunContext,
+                                 job: JobRetryContext,
+                                 state: AttemptState,
+                                 call: AttemptCallSpec,
+                                 summary: str,
+                                 finished: ChainCallResult,
+                                 finish_messages: list) -> tuple[ChainCallResult, list]:
+    """A critique written from its summary, its rules kept to the summary's frames, asked once more from the mistakes
+    alone when none was left: the reply kept and the request it answered."""
+
+    # STEP 1: only the rules on frames the summary's mistakes name
+    finished = _keep_summary_rules(finished, summary)
+
+    # STEP 2: every rule was on other frames while the summary names a mistake: asked once more, from the mistakes alone
+    mistakes = thinking_compaction_service.read_found_mistakes(summary)
+    if finished.parsed.get("is_nothing_to_criticise") and mistakes:
+        mistakes_messages = [*call.messages, HumanMessage(
+            content=compaction_prompt_loader.read_cut_thinking_finish_mistakes().format(mistakes=mistakes))]
+        again = chain_dispatch_service.invoke_chain(
+            ctx.model, _build_call_spec(ctx, job, LIVE_FINISH_FILE, NO_THINKING), mistakes_messages)
+        if again.parsed is not None:
+            again = _keep_summary_rules(again, summary)
+            if not again.parsed.get("is_nothing_to_criticise"):
+                finished, finish_messages = again, mistakes_messages
+
+    # STEP 3: a reply stopped for looping after its rules keeps the rules it gave, all on the summary's frames
+    if finished.finish_reason == finish_reason_utils.THINKING_LOOPED and finished.parsed.get("rules"):
+        finished = dataclasses.replace(finished, finish_reason="stop")
+        ctx.log.warning(f"  {call.name} attempt {state['attempt']}: the reply written from its summary ran on past its "
+                        f"rules and was stopped; the {len(finished.parsed['rules'])} rule(s) on the summary's frames "
+                        f"are kept")
+
+    return finished, finish_messages
+
+
 def _write_reply_from_summary(ctx: RunContext,
                               job: JobRetryContext,
                               state: AttemptState,
                               call: AttemptCallSpec,
-                              summary: str) -> None:
+                              summary: str,
+                              is_settled: bool) -> None:
     """One more call, with no thinking, that writes the reply from a settled summary, or from any on the budget's last
     attempt: its record and call log when it parsed; its call metrics and `finish-reply.md` when not."""
 
@@ -174,44 +213,37 @@ def _write_reply_from_summary(ctx: RunContext,
     log = job.handles.log
     finish = HumanMessage(content=compaction_prompt_loader.read_cut_thinking_finish().format(summary=summary))
     finish_messages = [*call.messages, finish]
+
+    # STEP 1: a critique whose thinking found no mistake is answered by the program: asked to write it, a call with no
+    # thinking named mistakes the summary did not hold
     if thinking_compaction_service.is_nothing_found(job.job_kind, summary):
-        # A critique whose thinking found no mistake is answered by the program: asked to write it, a call with no
-        # thinking named mistakes the summary did not hold, on two runs out of two
         _record_call(ctx, job, state, AttemptCallSpec(name, call.request, finish_messages), _build_nothing_found())
         ctx.log.warning(f"  {name} attempt {state['attempt']}: its thinking had checked everything and found no "
                         f"mistake; the program wrote \"Nothing to criticise\"")
         return
+
+    # STEP 2: the reply, written from the summary by a call that thinks nothing itself
     finished = chain_dispatch_service.invoke_chain(
         ctx.model, _build_call_spec(ctx, job, LIVE_FINISH_FILE, NO_THINKING), finish_messages)
     if finished.parsed is not None and job.job_kind == "critique":
-        finished = _keep_summary_rules(finished, summary)
-        mistakes = thinking_compaction_service.read_found_mistakes(summary)
-        if finished.parsed.get("is_nothing_to_criticise") and mistakes:
-            # Every rule of the first answer was on frames the summary does not name, so the mistake the thinking
-            # found was answered "Nothing to criticise" (DEFECTS 437): once more, from the mistakes alone
-            mistakes_messages = [*call.messages, HumanMessage(
-                content=compaction_prompt_loader.read_cut_thinking_finish_mistakes().format(mistakes=mistakes))]
-            again = chain_dispatch_service.invoke_chain(
-                ctx.model, _build_call_spec(ctx, job, LIVE_FINISH_FILE, NO_THINKING), mistakes_messages)
-            if again.parsed is not None:
-                again = _keep_summary_rules(again, summary)
-                if not again.parsed.get("is_nothing_to_criticise"):
-                    finished, finish_messages = again, mistakes_messages
-        # Its rules given, a reply ran on through the instruction's list of non-mistakes until the loop check stopped
-        # it, and was refused as looped (Lecture 7 frames 1 to 13, DEFECTS 552): the rules kept, all on the summary's
-        # frames, are its answer
-        if finished.finish_reason == finish_reason_utils.THINKING_LOOPED and finished.parsed.get("rules"):
-            finished = dataclasses.replace(finished, finish_reason="stop")
-            ctx.log.warning(f"  {name} attempt {state['attempt']}: the reply written from its summary ran on past its "
-                            f"rules and was stopped; the {len(finished.parsed['rules'])} rule(s) on the summary's frames "
-                            f"are kept")
+        finished, finish_messages = _write_critique_from_summary(ctx=ctx,
+                                                                 job=job,
+                                                                 state=state,
+                                                                 call=call,
+                                                                 summary=summary,
+                                                                 finished=finished,
+                                                                 finish_messages=finish_messages)
+
+    # STEP 3: the record and the call log when it parsed; the reply's text beside the cut call's log when not
     if finished.parsed is not None:
         # The call log shows the request this reply was sent, the summary's message in it
         _record_call(ctx, job, state, AttemptCallSpec(name, call.request, finish_messages), finished)
     else:
         # The cut call's log stays as the evidence of the cut
         (log.directory / FINISH_REPLY_FILE).write_text(finished.text, encoding="utf-8")
-    ctx.log.warning(f"  {name} attempt {state['attempt']}: its thinking had checked everything; the reply "
+    checked_text = ("its thinking had checked everything" if is_settled
+                    else "its thinking had not checked everything, and this was the last attempt")
+    ctx.log.warning(f"  {name} attempt {state['attempt']}: {checked_text}; the reply "
                     + (f"was written from its summary in {finished.duration_s:.0f} s" if finished.parsed is not None
                        else f"written from its summary did not parse ({finished.parsing_error}; "
                             f"{FINISH_REPLY_FILE}), and the next attempt opens with the summary"))
@@ -344,10 +376,10 @@ def _is_follow_up_failed(ctx: RunContext,
 
 
 def _finish_short_answer(ctx: RunContext,
-                       job: JobRetryContext,
-                       state: AttemptState,
-                       call: AttemptCallSpec,
-                       result: ChainCallResult) -> None:
+                         job: JobRetryContext,
+                         state: AttemptState,
+                         call: AttemptCallSpec,
+                         result: ChainCallResult) -> None:
     """A batch's answer that ended on its own with parts missing is asked, in this attempt, to go on: one more call
     with the answer as the model's own turn, and the two read as one answer. Asked again in a new attempt, the missing
     frame cost a refusal and a call (DEFECTS 318), the missing account the same (320)."""
@@ -530,20 +562,26 @@ def invoke_chain_node(state: AttemptState,
         # On the budget's last attempt no next one reads the summary, so it is replied from as it stands: under
         # zero repair (one attempt) a looped repair whose summary left something unchecked blocked its batch
         # (38c3-797 frames 50 to 63, DEFECTS 539)
-        if thinking_compaction_service.is_settled(carry_over) or (carry_over and state.get("is_last")):
-            _write_reply_from_summary(ctx, job, state, call, carry_over)
+        is_settled = thinking_compaction_service.is_settled(carry_over)
+        is_last_attempt = bool(state.get("is_last"))
+        if is_settled or (bool(carry_over) and is_last_attempt):
+            _write_reply_from_summary(ctx=ctx,
+                                      job=job,
+                                      state=state,
+                                      call=call,
+                                      summary=carry_over,
+                                      is_settled=is_settled)
 
     # STEP 7: a batch's answer that ended on its own with a frame or its account left out goes on in this attempt
-    if (job.job_kind in GOES_ON and result.parsed is not None and not is_cut
-            and result.outcome == call_outcome_vocabulary.CALL_COMPLETED):
+    is_whole_reply = not is_cut and result.outcome == call_outcome_vocabulary.CALL_COMPLETED
+    is_thinking_only = result.parsed is None and bool(result.thinking.strip()) and not result.text.strip()
+    if job.job_kind in GOES_ON and result.parsed is not None and is_whole_reply:
         _finish_short_answer(ctx, job, state, call, result)
     # ... and one that ended inside its thinking, with no answer, is asked for it
-    elif (job.job_kind in GOES_ON and result.parsed is None and not is_cut and result.thinking.strip()
-          and not result.text.strip() and result.outcome == call_outcome_vocabulary.CALL_COMPLETED):
+    elif job.job_kind in GOES_ON and is_thinking_only and is_whole_reply:
         _finish_thinking_only(ctx, job, state, call, result)
     # ... and a repair that changed nothing past its critique's rules is asked to answer them
-    elif (job.job_kind == "second_pass" and result.parsed is not None and not is_cut
-          and result.outcome == call_outcome_vocabulary.CALL_COMPLETED):
+    elif job.job_kind == "second_pass" and result.parsed is not None and is_whole_reply:
         _answer_named_rules(ctx, job, state, call, result)
 
     return {"carry_over": carry_over}

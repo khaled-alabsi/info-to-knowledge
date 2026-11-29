@@ -514,7 +514,11 @@ def test_a_follow_up_cut_while_thinking_is_compacted_for_its_next_attempt():
     harness.check("the summary call is handed the thinking under the critique's sections",
                   "Frame 3: the table has no row labels." in sent[0] and "## MISTAKES FOUND" in sent[0], sent[0][:300])
     folder = Path(tempfile.mkdtemp())
-    path = thinking_compaction_service.write_compaction(folder, "frames-003-004-critique", 24_576, compaction)
+    path = thinking_compaction_service.write_compaction(
+        directory=folder,
+        name="frames-003-004-critique",
+        reason=thinking_compaction_service.describe_cut(output_tokens=24_576, is_loop=False),
+        compaction=compaction)
     harness.check("the attempt's log folder holds the compaction",
                   path.name == "compaction.md" and "24576 tokens" in path.read_text() and "frame 4" in path.read_text())
 
