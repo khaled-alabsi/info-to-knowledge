@@ -48,9 +48,16 @@ CONFIGURED_MODEL_NAMES = ("frame", "document")
 
 # What finds a program on this machine, what lists a host's models, and what reads the settings. Module-level names
 # with setters: the suite runs with no network, none of this machine's programs and its own settings.
+def read_process_settings() -> config.Settings:
+    """The settings a job started now reads, on the profile this process runs on (the image's `container` one in a
+    container), so the check names the hosts a run would call."""
+
+    return settings_service.read_next_job_settings(config.PROFILE_NAME)
+
+
 PROGRAM_FINDER: Callable[[str], str | None] = shutil.which
 HOST_LISTER: Callable[[str, str], list[str] | None] = host_model_service.list_host_models
-SETTINGS_READER: Callable[[], config.Settings] = settings_service.read_next_job_settings
+SETTINGS_READER: Callable[[], config.Settings] = read_process_settings
 
 
 def set_program_finder(finder: Callable[[str], str | None]) -> None:

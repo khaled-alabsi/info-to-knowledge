@@ -6,7 +6,17 @@ from pathlib import Path
 
 from support import harness
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+def _find_repository_root() -> Path:
+    """The folder that holds the Containerfile, the repository's root."""
+
+    folder = Path(__file__).resolve().parent
+    while not (folder / "Containerfile").is_file():
+        folder = folder.parent
+
+    return folder
+
+
+REPO_ROOT = _find_repository_root()
 
 # folders and files the repository ignores (.gitignore): this machine's own, never shipped
 _IGNORED_TOP_LEVEL = {"inbox", "output", "ui", "models", "knowledge", "temp", "internal", "tasks", "AGENTS.md",

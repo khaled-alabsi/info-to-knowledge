@@ -503,6 +503,15 @@ def test_a_model_named_with_a_dot_is_saved_by_its_key_parts_defect():
                   f"{saved.output} {written}")
 
 
+def test_a_settings_file_saved_by_windows_with_a_byte_order_mark_is_read_defect():
+    # Defect: a playbook.local.json written by Windows PowerShell starts with a byte-order mark, and the program ignored
+    # the whole file with a warning, so the container ran on localhost and found no model. Fix: it is read as utf-8-sig.
+    path = Path(tempfile.mkdtemp()) / "playbook.local.json"
+    path.write_bytes(b"\xef\xbb\xbf" + json.dumps({"hosts": {"lmstudio": {"url": "http://192.168.127.254:1234/v1"}}}).encode())
+    harness.check("the file's settings are read", config.read_settings_file(path)
+                  == {"hosts": {"lmstudio": {"url": "http://192.168.127.254:1234/v1"}}}, str(config.read_settings_file(path)))
+
+
 def test_an_empty_phase_model_is_the_phases_default():
     """The Settings page writes a phase's row empty to give the phase back its default model."""
 

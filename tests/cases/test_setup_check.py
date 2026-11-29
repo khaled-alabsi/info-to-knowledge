@@ -49,9 +49,21 @@ def _check_with(programs: set[str],
     try:
         return setup_check_service.check_setup()
     finally:
-        setup_check_service.set_settings_reader(setup_check_service.settings_service.read_next_job_settings)
+        setup_check_service.set_settings_reader(setup_check_service.read_process_settings)
         setup_check_service.set_program_finder(setup_check_service.shutil.which)
         setup_check_service.set_host_lister(host_model_service.list_host_models)
+
+
+def test_the_setup_check_reads_the_profile_the_server_runs_on_defect():
+    # Defect: in the container the Settings page said every model's server "at http://localhost:1234/v1 does not
+    # answer", since the check read the default settings without the container profile. Fix: it reads the process's.
+    profile_before = config.PROFILE_NAME
+    config.PROFILE_NAME = "container"
+    try:
+        lmstudio_url = setup_check_service.SETTINGS_READER().hosts["lmstudio"].url
+    finally:
+        config.PROFILE_NAME = profile_before
+    harness.check("the container profile's host is checked", "host.containers.internal" in lmstudio_url, lmstudio_url)
 
 
 def _find(rows: list[dict],
@@ -325,7 +337,7 @@ def test_a_container_refuses_the_models_download_the_mlx_setup_and_a_run_with_no
     finally:
         config.IS_CONTAINER_MODE = previous[0]
         setup_check_service.start_models_download, mlx_setup_service.set_up_mlx = previous[1], previous[2]
-        setup_check_service.set_settings_reader(setup_check_service.settings_service.read_next_job_settings)
+        setup_check_service.set_settings_reader(setup_check_service.read_process_settings)
         setup_check_service.set_host_lister(host_model_service.list_host_models)
     harness.check("the page's models download is refused, by the container, and starts nothing",
                   download.status_code == 409 and "container" in download.text and started_downloads == [], download.text)

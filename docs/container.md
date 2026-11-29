@@ -26,11 +26,15 @@ python -m pip install --user podman-compose           # once
 $scripts = python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))"
 [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$scripts", 'User')   # once
 podman machine init                                   # once
+podman machine set --user-mode-networking=true        # once
+wsl --shutdown                                        # once, after the line above
+Set-Content .env "I2K_HOST_ADDRESS=192.168.127.254" -Encoding ascii   # once, in the folder of compose.yaml
 podman machine start
 ```
 
 The `pip` line and the two after it put `podman-compose` in a folder on your `Path`, where `podman compose` finds it
-once you open a new terminal.
+once you open a new terminal. The `--user-mode-networking` line lets the container reach the model servers on your PC,
+and the `.env` file names your PC's address in that network, 192.168.127.254.
 
 When `podman machine start` stops with "route state is missing a default route", the machine's network was left
 broken when its last terminal closed. Do what the message says, then start it again:
@@ -46,10 +50,21 @@ podman machine start
 With Podman (Docker works the same with `docker` in place of `podman`):
 
 ```bash
-cp playbook.local.example.json playbook.local.json   # then set your model host's address
+echo '{}' > playbook.local.json                      # your own settings, empty at first
 export HF_TOKEN=hf_...                               # only for gated models such as the speaker model
 podman compose up --build
 ```
+
+On Windows, in PowerShell:
+
+```powershell
+Set-Content playbook.local.json '{}' -Encoding ascii
+$env:HF_TOKEN = "hf_..."
+podman compose up --build
+```
+
+The container already looks for LM Studio and Ollama on your machine (see "The language model" below), so the settings
+file stays empty unless your model server is elsewhere.
 
 The web page answers at http://localhost:8765. Without an account, anyone who reaches that port can upload, run and
 reset. Compose publishes the port on `127.0.0.1` only. Create an account before you open it to your network:

@@ -1,6 +1,7 @@
 # Runs info-to-knowledge with every big or private file outside the image. Works with `podman compose` and
 # `docker compose`. The folders below are created next to this file on the first start; change the left side of each
-# line to move them. Copy playbook.local.example.json to playbook.local.json before the first start.
+# line to move them. Make playbook.local.json before the first start: `{}` is enough when your model server runs on
+# this machine (docs/container.md, "Start").
 services:
   i2k:
     build:
@@ -23,4 +24,5 @@ services:
       - ./ui:/data/ui                                        # the queue and each job's console
       - ./models:/models                                     # downloaded models
     extra_hosts:
-      - "host.containers.internal:host-gateway"
+      # your machine, as the container names it; on Windows, I2K_HOST_ADDRESS in a .env file beside this file sets it
+      - "host.containers.internal:${I2K_HOST_ADDRESS:-host-gateway}"

@@ -11,7 +11,17 @@ from pathlib import Path
 
 from support import harness
 
-ROOT = Path(__file__).resolve().parents[2]
+def _find_repository_root() -> Path:
+    """The folder that holds the Containerfile and the program's `src/`."""
+
+    folder = Path(__file__).resolve().parent
+    while not (folder / "Containerfile").is_file():
+        folder = folder.parent
+
+    return folder
+
+
+ROOT = _find_repository_root()
 
 # The system package of the image that brings each program the code starts on Linux.
 PACKAGE_BY_PROGRAM = {
