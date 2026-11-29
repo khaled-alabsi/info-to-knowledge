@@ -7,6 +7,7 @@ import InboxPanel from "./components/InboxPanel";
 import JobConsole from "./components/JobConsole";
 import DownloadView from "./components/DownloadView";
 import RenameView from "./components/RenameView";
+import CleanView from "./components/CleanView";
 import CompressView from "./components/CompressView";
 import AccountsView from "./components/AccountsView";
 import GroupsView from "./components/GroupsView";
@@ -410,6 +411,7 @@ export default function App({ account = null, onSignOut }: { account?: Account |
       case "download": return <DownloadView runs={shownRuns} onBack={() => setOpened(null)} onMessage={addMessage} />;
       case "rename": return <RenameView runs={shownRuns} onBack={() => setOpened(null)} onChanged={reloadLists} onMessage={addMessage} />;
       case "compress": return <CompressView onBack={() => setOpened(null)} onMessage={addMessage} />;
+      case "clean": return <CleanView onBack={() => setOpened(null)} onChanged={reloadLists} onMessage={addMessage} />;
       case "users": return <AccountsView onBack={() => setOpened(null)} onMessage={addMessage} />;
       case "groups": return <GroupsView onBack={() => setOpened(null)} onMessage={addMessage} />;
       case "projects": return <ProjectsView onBack={() => setOpened(null)} onMessage={addMessage} />;

@@ -91,6 +91,12 @@ function buildDefaultHandlers(): Map<string, Handler> {
   handlers.set("POST /runs/display-names", () => ({ json: { records: [{ name: "gateway-review", outcome: "renamed" }] } }));
   handlers.set("GET /videos/compression", json(data.COMPRESSIBLE_VIDEOS));
   handlers.set("POST /videos/compression", () => ({ json: { pid: 4242 } }));
+  handlers.set("GET /clean/runs", json([
+    { root: "output", name: "gateway-review", display_name: "Gateway review", output_bytes: 2_000_000,
+      recording_bytes: 300_000_000, is_recording_in_inbox: false, run_files_bytes: 50_000_000 },
+    { root: "output", name: "acmesync-retro", display_name: "AcmeSync sprint retrospective with a long name", output_bytes: 1_000_000,
+      recording_bytes: 0, is_recording_in_inbox: false, run_files_bytes: 0 }]));
+  handlers.set("POST /clean", () => ({ json: { freed_bytes: 350_000_000, left_out: [] } }));
   // each asked run with one version of its document, so a download asks nothing unless a test answers otherwise
   handlers.set("POST /download/document-versions", (request) => ({
     json: ((request.body as { runs: { root: string; name: string }[] }).runs).map((run) => ({ ...run,

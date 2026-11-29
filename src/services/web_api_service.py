@@ -27,7 +27,7 @@ from models import phase_guide
 from models.operation_result import OperationResult
 from models import run_job
 from models.run_job import RunJob, RunJobRequest
-from models.web_api_request import (JobItemRequest, ProviderSetRequest, RunSpeedRequest, AccountChangeRequest, AccountRequest, SignInRequest, BatchDownloadRequest, JobMoveRequest, JobOnFailureRequest, QueuePauseRequest, PartMessageRequest,ModelsConfigureRequest, ModelsDownloadRequest, BranchRequest, ConvertRequest, PartRunRequest, RunNamesRequest, RunRefsRequest, ControlRequest, RunDisplayNameRequest, RunTagsRequest, FrameDropRequest, HiddenRequest, ResetRequest, SettingRequest, SettingRemoveRequest, RestoreRequest, StartJobsRequest,
+from models.web_api_request import (JobItemRequest, ProviderSetRequest, RunSpeedRequest, AccountChangeRequest, AccountRequest, SignInRequest, BatchDownloadRequest, CleanRunsRequest,JobMoveRequest, JobOnFailureRequest, QueuePauseRequest, PartMessageRequest,ModelsConfigureRequest, ModelsDownloadRequest, BranchRequest, ConvertRequest, PartRunRequest, RunNamesRequest, RunRefsRequest, ControlRequest, RunDisplayNameRequest, RunTagsRequest, FrameDropRequest, HiddenRequest, ResetRequest, SettingRequest, SettingRemoveRequest, RestoreRequest, StartJobsRequest,
                                     InboxTagsRequest, RenameRequest, MergeRequest, MoveRequest, ZipRequest,
                                     MarkdownWriteRequest, ProjectRequest, GrantRequest, GroupRequest, GroupAccountsRequest,
                                     RunListsRequest, InstructionSaveRequest, InstructionResetRequest,
@@ -67,6 +67,7 @@ from services import instruction_store_service
 from services import job_queue_service
 from services import run_provider_set_service
 from services import run_artifact_service
+from services import run_cleaning_service
 from services import run_operations_service
 from services import run_recording_service
 from services import run_reset_service
@@ -1263,6 +1264,22 @@ def start_video_compression(body: RunRefsRequest) -> dict:
         raise HTTPException(status_code=409, detail=refusal)
 
     return {"pid": batch_compression_service.start_batch(folders)}
+
+
+@router.get("/clean/runs")
+def list_cleanable_runs(request: Request) -> list[dict]:
+    """Every done run the account may see that nothing runs on, with the bytes its recording and its run files would
+    free and the bytes its output keeps (the Manager tab's Clean)."""
+
+    return [row for row in run_cleaning_service.list_runs() if _is_run_visible(request, row["name"])]
+
+
+@router.post("/clean")
+def clean_runs(body: CleanRunsRequest) -> dict:
+    """The ticked runs' recordings, run files or both deleted, their output kept; the bytes freed and the runs left
+    out because a run or a job holds them."""
+
+    return run_cleaning_service.clean_runs([_resolve_folder(run.root, run.name) for run in body.runs], body.parts)
 
 
 @router.get("/download/parts")

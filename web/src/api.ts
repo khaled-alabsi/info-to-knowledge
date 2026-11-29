@@ -780,6 +780,29 @@ export function startVideoCompression(runs: { root: string; name: string }[]): P
   return sendJson<{ pid: number }>("/videos/compression", { runs });
 }
 
+// A done run the Manager's Clean can delete from: what its recording and its run files would free, and what its
+// output keeps
+export interface CleanableRun {
+  root: string;
+  name: string;
+  display_name: string;
+  output_bytes: number;
+  recording_bytes: number;
+  is_recording_in_inbox: boolean;
+  run_files_bytes: number;
+}
+
+export type CleanPart = "recording" | "run-files";
+
+export function fetchCleanableRuns(): Promise<CleanableRun[]> {
+  return fetchJson<CleanableRun[]>("/clean/runs");
+}
+
+export function cleanRuns(runs: { root: string; name: string }[], parts: CleanPart[]):
+  Promise<{ freed_bytes: number; left_out: string[] }> {
+  return sendJson<{ freed_bytes: number; left_out: string[] }>("/clean", { runs, parts });
+}
+
 // The person's own lists in the run list: each a name and its rows, by the keys the page gives them
 // (an inbox video's path, a run folder's key); a row stands in one list at most
 export interface RunList {

@@ -260,6 +260,14 @@ class BatchDownloadRequest(BaseModel):
     version: Literal["", "latest", "original", "all"] = ""
 
 
+class CleanRunsRequest(BaseModel):
+    """The run folders to clean, and what to delete from each: the recording, the run files, or both
+    (`run_cleaning_service.CLEAN_PARTS`)."""
+
+    runs: list[RunRef]
+    parts: list[Literal["recording", "run-files"]]
+
+
 class RunRefsRequest(BaseModel):
     """Run folders named by their root and name, for a request about each of them."""
 

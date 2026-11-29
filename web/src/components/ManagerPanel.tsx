@@ -7,6 +7,7 @@ export const MANAGER_TOOLS = [
   { key: "download", label: "Download", icon: "download", hint: "many runs' results in one zip", section: "manager" },
   { key: "rename", label: "Rename", icon: "pencil", hint: "rename run folders to their AI name, or back", section: "manager" },
   { key: "compress", label: "Compress videos", icon: "gauge", hint: "shrink done runs' videos to 720p, one after another", section: "manager" },
+  { key: "clean", label: "Clean", icon: "trash", hint: "delete done runs' recordings and run files, keeping their documents", section: "manager" },
   { key: "users", label: "Users", icon: "lock", hint: "who may sign in, and each one's own role", section: "admin" },
   { key: "groups", label: "Groups", icon: "layers", hint: "accounts grouped, so a project gives one role to all of them", section: "admin" },
   { key: "projects", label: "Projects", icon: "archive", hint: "which runs each project holds, and the roles it gives", section: "admin" },

@@ -79,6 +79,27 @@ for (const size of SCREEN_WIDTHS) {
   });
 }
 
+for (const size of SCREEN_WIDTHS) {
+  test(`Clean deletes a done run's recording and run files and keeps its document, on a ${size.width} px screen`, async ({ page, api }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Manager" }).click();
+    await page.getByRole("navigation", { name: "manager tools" }).getByRole("button", { name: "Clean" }).click();
+    await expect(page.getByRole("heading", { name: "Clean", level: 2 })).toBeVisible();
+    // a run with nothing to free cannot be ticked
+    await expect(page.getByRole("checkbox", { name: /tick AcmeSync sprint retrospective/ })).toBeDisabled();
+    await page.getByRole("checkbox", { name: "tick Gateway review" }).check();
+    const button = page.getByRole("button", { name: /Delete .* from 1 run/ });
+    for (const part of [button, page.getByText(/AcmeSync sprint retrospective with a long name/), page.getByText(/document kept/).first()]) {
+      await expectInsideScreen(page, part);
+    }
+    await button.click();
+    await expect(page.getByText(/their documents are kept/)).toBeVisible();
+    expect(api.sentTo("POST /clean")[0].body).toEqual({ runs: [{ root: "output", name: "gateway-review" }],
+      parts: ["recording", "run-files"] });
+  });
+}
+
 test("Download saves the ticked runs as one zip", async ({ page, api }) => {
   await openTool(page, "Download");
 

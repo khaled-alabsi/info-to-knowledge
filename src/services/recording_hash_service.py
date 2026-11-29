@@ -20,6 +20,7 @@ from services import input_range_service
 from services import recording_compression_service
 from services import recording_parts_service
 from services import run_artifact_service
+from services import run_cleaning_service
 from services import run_recording_service
 from services import run_status_service
 from utils import json_store_utils
@@ -105,6 +106,9 @@ def find_done_run(sha256: str,
                 continue
             # A kept recording compressed in place is still the recording it was before
             if recording_compression_service.read_compression(folder).get("original_sha256") == sha256:
+                return {"root": root_name, "name": folder.name}
+            # A recording the Manager's Clean deleted leaves its fingerprint in the run folder
+            if run_cleaning_service.read_cleaned_hash(folder) == sha256:
                 return {"root": root_name, "name": folder.name}
             recording = run_artifact_service.find_recording(folder, run_status_service.describe_run_video(folder))
             if recording is not None and compute_recording_hash(recording) == sha256:
