@@ -21,3 +21,4 @@ A diagram that breaks these rules shows the reader an error in its place, so che
 | `Close --> end["Done"]`: `end` closes a group | `Close --> Done["Done"]`: `end` never names a box |
 | `subgraph VOFE` where a box is also `VOFE`: a group with a box's id | `subgraph G_vofe["VOFE"]`: a group's id starts with `G_` and names no box |
 | `Old -->|"Migration"| G_target["Target"]` with `subgraph G_target`: a label on a group | `Old -->|"Migration"| Core["Core service"]` inside `subgraph G_target`: a labelled arrow points at a box |
+| `Dev -->|"override"|Hop["Proxy"]| Hub`: a label's bar written again after the box | `Dev -->|"override"| Hop["Proxy"] --> Hub`: the two bars hold the label, and an arrow goes on to the next box |

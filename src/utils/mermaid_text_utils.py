@@ -76,6 +76,8 @@ _NUMBERED_ITEM = re.compile(r"^(\s*)(\d+)[.)]\s+(.*)$", re.DOTALL)
 _BULLET_ITEM = re.compile(r"^(\s*)[-*+]\s+(.*)$", re.DOTALL)
 _UNQUOTED_EDGE_LABEL = re.compile(r'\|([^|"\n]+)\|')
 _UNQUOTED_BOX_LABEL = re.compile(r'(?<=[\w-])\[(?![\[(/\\"])([^\]"\n]+)\]')
+# a `|` straight after a box's closing bracket, then the next box's id: an arrow label's bar written again after its box
+_STRAY_BAR = re.compile(r"([\]\)\}])[ \t]*\|(?!\|)[ \t]*(?=[A-Za-z_])")
 _EMPTY_BOX = re.compile(r"[A-Za-z_][\w-]*\s*(?:\(\(\s*(?:\"\s*\")?\s*\)\)|\{\{\s*(?:\"\s*\")?\s*\}\}|\[\s*(?:\"\s*\")?\s*\]|\(\s*\"\s*\"\s*\)|\{\s*(?:\"\s*\")?\s*\})")
 
 
@@ -315,6 +317,30 @@ def _describe_line_break_outside(line: str) -> str | None:
     return None
 
 
+def _find_stray_bars(line: str) -> list[re.Match]:
+    """Each `|` right after a box's closing bracket and before the next box's id, outside quotes: `A -->|"go"|B["x"]| C`
+    was drawn as Mermaid's "got 'PIPE'" error on a document, the label's bar written once more after the box."""
+
+    return [match for match in _STRAY_BAR.finditer(line) if line[:match.start()].count('"') % 2 == 0]
+
+
+def _join_stray_bars(line: str) -> str:
+    """The line with each stray bar after a box (`_find_stray_bars`) read as the arrow on to the next box, which is the
+    only way the line draws: `B["x"]| C` becomes `B["x"] --> C`."""
+
+    for match in reversed(_find_stray_bars(line)):
+        line = f"{line[:match.start()]}{match.group(1)} --> {line[match.end():]}"
+
+    return line
+
+
+def _describe_stray_bar(line: str) -> str | None:
+    if _find_stray_bars(line):
+        return f"a `|` after a box joins nothing; write an arrow (`-->`) to the next box: `{line.strip()}`"
+
+    return None
+
+
 def _describe_box_named_end(line: str) -> str | None:
     # `end` closes a group, so a box named `end` breaks the diagram (2026-10-05: a flow's last box)
     if line.strip() != "end" and _END_ID.search(_EDGE_LABEL.sub("", _clear_quotes(line))):
@@ -326,7 +352,7 @@ def _describe_box_named_end(line: str) -> str | None:
 # The checks of one line, in order, after a group named as a box; a line is named for the first that finds a problem
 _LINE_CHECKS = (_describe_unknown_direction, _describe_quote_in_label,
                 _describe_bracket_in_label, _describe_bracket_in_box, _describe_open_quote, _describe_empty_box, _describe_unclosed_bracket,
-                _describe_line_break_outside, _describe_box_named_end)
+                _describe_line_break_outside, _describe_box_named_end, _describe_stray_bar)
 
 
 def strip_fence(source: str) -> str:
@@ -570,8 +596,8 @@ def repair_diagram(source: str) -> str:
         direction = _DIRECTION_LINE.match(line)
         if direction and direction.group(1).upper() not in _DIRECTIONS:
             continue
-        mended = _drop_quotes_inside_bracketed_box(
-            _drop_quotes_inside_boxes(_close_open_quotes(_drop_quotes_inside_labels(line))))
+        mended = _join_stray_bars(_drop_quotes_inside_bracketed_box(
+            _drop_quotes_inside_boxes(_close_open_quotes(_drop_quotes_inside_labels(line)))))
         if direction:
             mended = f"{line[:len(line) - len(line.lstrip())]}direction {direction.group(1).upper()}"
         lines.append(_rewrite_list_labels(_rename_boxes_named_end(_fill_empty_boxes(mended))))

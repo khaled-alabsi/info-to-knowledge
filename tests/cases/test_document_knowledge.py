@@ -125,6 +125,11 @@ def test_the_common_mermaid_mistakes_are_mended_and_each_mended_diagram_passes_t
              ('flowchart LR\n    A[1. Install] --> B["1.5 GB kept"]', 'A["(1) Install"] --> B["1.5 GB kept"]'),
              # A bare arrow label "1. Search" was rewritten "(1) Search" with no quotes, a bracket Mermaid cannot draw
              ('flowchart LR\n    W["Web"] -->|1. Search for product| S["Server"]', '|"(1) Search for product"|'),
+             # An arrow label's bar written again after the box it points at, drawn as "got 'PIPE'": the bar is the
+             # arrow on to the next box
+             ('flowchart LR\n    Gate["Gateway"] -->|"override route"|n1["..."]| Hub\n    Hub --> Jonas["Jonas"]',
+              'n1["..."] --> Hub'),
+             ('flowchart LR\n    A["Gateway | Hub"] --> B["Stop"]', 'A["Gateway | Hub"] --> B["Stop"]'),
              ('flowchart TD\n    subgraph G["Group"]\n        A["The end here"]\n    end\n    A --> B["Stop"]', "    end\n")]
     for source, expected in cases:
         mended = mermaid_text_utils.repair_diagram(source)
