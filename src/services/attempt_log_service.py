@@ -15,6 +15,7 @@ answerable a week later, and with `session/session.json` they are what makes the
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,7 +28,7 @@ from utils import chat_transcript_utils
 from utils import json_store_utils
 from utils import message_content_utils
 
-__all__ = ["AttemptLog", "claim_attempt_dir", "load_session", "read_session_payload",
+__all__ = ["AttemptLog", "claim_attempt_dir", "read_attempt_order", "ATTEMPT_DIR_GLOB", "load_session", "read_session_payload",
            "INVOCATION_FILE", "SYSTEM_PROMPT_FILE", "HUMAN_MESSAGE_FILE", "VALIDATION_FILE", "DECISION_FILE", "SESSION_DIR",
            "SESSION_FILE", "IMAGES_FILE"]
 
@@ -43,6 +44,9 @@ SESSION_FILE = "session.json"
 FULL_TRANSCRIPT_FILE = "transcript.full.md"
 # A call that sends frames the model names by their place in the call: the frame each image is, in order
 IMAGES_FILE = "images.json"
+# Every attempt folder's name matches it: `attempt-N`, or `attempt-N.R` for a re-entry after a resume
+ATTEMPT_DIR_GLOB = "attempt-*"
+_ATTEMPT_DIR_NAME = re.compile(r"^attempt-(\d+)(?:\.(\d+))?$")
 
 
 @dataclass
@@ -156,7 +160,7 @@ class AttemptLog:
 
     def capture_output(self,
                        targets: list[Path]) -> None:
-        """What this attempt actually produced, saved BEFORE any restore deletes it."""
+        """Save a copy of what this attempt produced, kept whether the attempt is accepted or rejected."""
 
         self.output_snapshot.mkdir(parents=True, exist_ok=True)
         for path in targets:
@@ -246,6 +250,24 @@ def load_session(directory: Path) -> list[BaseMessage]:
     return _drop_unanswered_tool_calls(messages_from_dict(payload.get("messages", [])))
 
 
+def _build_attempt_dir_name(attempt: int,
+                            reentry: int) -> str:
+    """`attempt-N` for an attempt's first folder, `attempt-N.R` for its R-th re-entry."""
+
+    return f"attempt-{attempt}.{reentry}" if reentry else f"attempt-{attempt}"
+
+
+def read_attempt_order(folder_name: str) -> tuple[int, int]:
+    """An attempt folder's number and its re-entry: `attempt-2` is (2, 0), `attempt-1.2` is (1, 2); (0, 0) for a folder
+    with another name."""
+
+    match = _ATTEMPT_DIR_NAME.match(folder_name)
+    if match is None:
+        return 0, 0
+
+    return int(match.group(1)), int(match.group(2) or 0)
+
+
 def claim_attempt_dir(run_dir: Path,
                       phase: str,
                       slug: str | None,
@@ -259,11 +281,11 @@ def claim_attempt_dir(run_dir: Path,
     # from the names which of the survivors ran last.
 
     base = run_dir / phase / slug if slug else run_dir / phase
-    directory = base / f"attempt-{attempt}"
     reentry = 0
+    directory = base / _build_attempt_dir_name(attempt=attempt, reentry=reentry)
     while directory.exists():
         reentry += 1
-        directory = base / f"attempt-{attempt}.{reentry}"
+        directory = base / _build_attempt_dir_name(attempt=attempt, reentry=reentry)
     directory.mkdir(parents=True, exist_ok=True)
 
     return AttemptLog(directory)

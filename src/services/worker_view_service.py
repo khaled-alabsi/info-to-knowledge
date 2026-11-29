@@ -121,7 +121,6 @@ _REQUESTS_DIR = "requests"
 _CONVERSATION_LOGS = {4: output_contract.WRITE_CONVERSATION_LOG, 5: output_contract.REVIEW_CONVERSATION_LOG}
 _IMAGE_PLACEHOLDER = re.compile(r"\[image: \d+ characters of data URI\]")
 _FRAME_MENTION = re.compile(r"^(?:#+ )?Frame (\d+)\b", re.MULTILINE)
-_ATTEMPT_NUMBER = re.compile(r"^attempt-(\d+)(?:\.(\d+))?$")
 _CONVERSATION_PREFIX = "conversation:"
 # Phase 7 keeps one conversation log per batch in its own folder, and a batch ends when its worker closes it
 _PASS_PHASE = output_contract.PHASE_NUMBERS[output_contract.DOCUMENT_RESHAPING_PHASE]
@@ -186,7 +185,7 @@ def _list_attempt_folders(folder: Path) -> list[tuple[int, str, str, Path, bool]
             number = _read_folder_phase_number(phase_dir.name)
             if number is None:
                 continue
-            for attempt in sorted(phase_dir.glob("**/attempt-*")):
+            for attempt in sorted(phase_dir.glob(f"**/{attempt_log_service.ATTEMPT_DIR_GLOB}")):
                 if (attempt / _HUMAN_MESSAGE_FILE).is_file() or (attempt / attempt_log_service.SYSTEM_PROMPT_FILE).is_file():
                     step = attempt.parent.relative_to(phase_dir).as_posix()
                     found.append((number, phase_dir.name, step if step != "." else phase_dir.name, attempt, False))
@@ -205,9 +204,9 @@ def _find_session_name(directory: Path) -> str:
 def _sort_attempt_key(directory: Path) -> tuple:
     """Session by session, then attempt 1, 2, 3 and each re-entry after its attempt."""
 
-    match = _ATTEMPT_NUMBER.match(directory.name)
+    attempt, reentry = attempt_log_service.read_attempt_order(folder_name=directory.name)
 
-    return (_find_session_name(directory), int(match.group(1)) if match else 0, int(match.group(2) or 0) if match else 0)
+    return _find_session_name(directory), attempt, reentry
 
 
 def _list_call_steps(folder: Path,

@@ -61,29 +61,21 @@ def _describe_slug(slug: str) -> tuple[str, str]:
     return frames, _STEP_NAMES.get(follow_up, follow_up.replace("-", " "))
 
 
-def _read_attempt_order(folder_name: str) -> tuple[int, int]:
-    """An attempt folder's number and, for an attempt asked again after a resume, its re-entry: `attempt-2` is (2, 0),
-    `attempt-1.2` is (1, 2) (`attempt_log_service`). Read as one whole number, `1.1` broke the page's Frames card."""
-
-    attempt, _, reentry = folder_name.split("-")[-1].partition(".")
-
-    return int(attempt), int(reentry or 0)
-
-
 def _read_rejections(run_dir: Path,
                      slug: str) -> list[dict[str, Any]]:
     """Each rejected attempt of the unit, by attempt number, with the code and the words of each finding."""
 
     rejections = []
-    for path in sorted((run_dir / _PHASE / slug).glob(f"attempt-*/{attempt_log_service.VALIDATION_FILE}"),
-                       key=lambda path: _read_attempt_order(path.parent.name)):
+    validation_pattern = f"{attempt_log_service.ATTEMPT_DIR_GLOB}/{attempt_log_service.VALIDATION_FILE}"
+    for path in sorted((run_dir / _PHASE / slug).glob(validation_pattern),
+                       key=lambda path: attempt_log_service.read_attempt_order(folder_name=path.parent.name)):
         try:
             report = json_store_utils.read_json(path)
         except (OSError, json.JSONDecodeError):
             # A report a kill cut in half is no rejection to show: the attempt never finished
             continue
         if report.get("ok") is False:
-            rejections.append({"attempt": _read_attempt_order(path.parent.name)[0],
+            rejections.append({"attempt": attempt_log_service.read_attempt_order(folder_name=path.parent.name)[0],
                                "findings": [{"code": str(finding.get("code") or ""), "detail": str(finding.get("detail") or "")}
                                             for finding in report.get("findings") or []]})
 

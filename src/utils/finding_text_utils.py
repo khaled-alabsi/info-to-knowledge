@@ -39,11 +39,12 @@ def _render_one(finding: Any,
     return " ".join(part for part in (head, fix) if part)
 
 
-def _join_first(rendered: list[str]) -> str:
-    """The first findings of a console line, joined, and how many more there are."""
+def _join_first(text_list: list[str]) -> str:
+    """The first non-empty findings of a console line, joined, and how many more there are."""
 
-    line = "; ".join(rendered[:_CONSOLE_FINDINGS])
-    left = len(rendered) - _CONSOLE_FINDINGS
+    kept_text_list = [text for text in text_list if text]
+    line = "; ".join(kept_text_list[:_CONSOLE_FINDINGS])
+    left = len(kept_text_list) - _CONSOLE_FINDINGS
 
     return f"{line} (+{left} more)" if left > 0 else line
 
@@ -51,9 +52,9 @@ def _join_first(rendered: list[str]) -> str:
 def render_for_console(findings: list[Any]) -> str:
     """`CODE: what was wrong; CODE: what was wrong (+2 more)` - what the operator watching the run needs."""
 
-    rendered = [_render_one(finding, is_fix_included=False) for finding in findings]
+    rendered_list = [_render_one(finding, is_fix_included=False) for finding in findings]
 
-    return _join_first([text for text in rendered if text])
+    return _join_first(text_list=rendered_list)
 
 
 def render_warnings_for_console(findings: list[Any]) -> str:
@@ -61,9 +62,9 @@ def render_warnings_for_console(findings: list[Any]) -> str:
     it was accepted with a warning, and a check's code name means nothing to the operator (it stays in the report)."""
 
     # A warning with no detail is named by its code, and one with neither is left out of the line
-    named = [read_field(finding, "detail") or read_field(finding, "code") for finding in findings]
+    named_list = [read_field(finding, "detail") or read_field(finding, "code") for finding in findings]
 
-    return _join_first([text for text in named if text])
+    return _join_first(text_list=named_list)
 
 
 def render_retry_section(findings: list | None) -> str:

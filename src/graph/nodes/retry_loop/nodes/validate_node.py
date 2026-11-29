@@ -19,6 +19,7 @@ from services import validation_service
 
 def validate_node(state: AttemptState,
                   config: RunnableConfig) -> dict:
+
     ctx: RunContext = config["configurable"]["ctx"]
     job: JobRetryContext = config["configurable"]["job"]
 

@@ -14,6 +14,7 @@ from graph.graph_state import AttemptState
 
 def capture_node(state: AttemptState,
                  config: RunnableConfig) -> dict:
+
     job: JobRetryContext = config["configurable"]["job"]
 
     job.handles.log.capture_output(job.snapshot_targets)

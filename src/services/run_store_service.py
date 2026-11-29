@@ -192,11 +192,13 @@ class RunStore:
 
     def get_phase(self,
                   phase: str) -> str:
+
         return self.data.get("phases", {}).get(phase, "pending")
 
     def count_attempts(self,
                        phase: str,
                        slug: str | None = None) -> int:
+
         return len(self.data.get("attempts", {}).get(self._build_attempt_key(phase, slug), []))
 
     def count_attempts_this_life(self,
@@ -213,6 +215,7 @@ class RunStore:
                        phase: str,
                        slug: str | None,
                        attempt: dict) -> None:
+
         self.data.setdefault("attempts", {}).setdefault(self._build_attempt_key(phase, slug), []).append(attempt)
         if slug and slug in self.list_items():
             self.list_items()[slug]["attempts"] = self.count_attempts(phase, slug)
@@ -221,6 +224,7 @@ class RunStore:
     def list_attempts_for(self,
                           phase: str,
                           slug: str | None = None) -> list[dict]:
+
         return self.data.get("attempts", {}).get(self._build_attempt_key(phase, slug), [])
 
     def read_last_findings(self,

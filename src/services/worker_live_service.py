@@ -9,6 +9,7 @@ from pathlib import Path
 
 import config as app_config
 from models import output_contract
+from services import attempt_log_service
 from services import conversation_log_service
 from services import fast_turn_service
 from services import video_workflow_service
@@ -82,7 +83,7 @@ def _list_call_steps(output_root: Path,
     """Each call of a phase with no conversation, oldest first, by the attempt folders the run left."""
 
     logs = output_root / output_contract.RUNS_DIR_NAME
-    found = list(logs.glob(f"*/{_read_phase_name(number)}/**/attempt-*")) if logs.is_dir() else []
+    found = list(logs.glob(f"*/{_read_phase_name(number)}/**/{attempt_log_service.ATTEMPT_DIR_GLOB}")) if logs.is_dir() else []
     found.sort(key=lambda path: path.stat().st_mtime)
 
     return [{"at": path.stat().st_mtime, "call": index, "tool": path.parent.name, "summary": path.name.replace("-", " "),

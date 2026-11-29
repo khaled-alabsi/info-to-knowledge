@@ -4,9 +4,8 @@
 The only thing that decides whether work was done, and it decides it from bytes on disk after the
 worker is gone. Keyed by KIND for the same reason the prompt service is.
 
-`snapshot` is the pre-attempt copy of whatever the job may overwrite. A validator that compares an
-artifact against the scaffold that was there before this attempt reads it; it is absent outside a
-run, which is why every caller may pass `None`.
+`snapshot` is where the attempt's files were copied before it ran. No validator reads it today; it is
+absent outside a run, which is why every caller may pass `None`.
 """
 
 from __future__ import annotations

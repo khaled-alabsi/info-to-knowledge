@@ -18,6 +18,7 @@ from support import fakes
 from support import fixtures as fx
 from support import harness
 
+from agent_client.agent_errors import ControlStop
 from graph.nodes.chain_attempt_loop import chain_attempt_loop_runner
 from models.chain_call_spec import ChainCallSpec
 from models.job_retry_context import JobRetryContext, JobRetryHandles
@@ -27,6 +28,7 @@ from schemas import review_actions
 from schemas import write_actions
 from services import call_log_service
 from services import chain_dispatch_service
+from services import control_signal_service
 from services import validation_service
 from services.ignore_list_service import IgnoreList
 from services.run_store_service import RunStore
@@ -253,3 +255,90 @@ def test_a_budget_already_spent_launches_nothing():
     harness.check("with the last attempt's findings, so a blocked frame keeps its refusal", outcome.findings == [refusal],
                   str(outcome.findings))
     harness.check("and the model was never called", model.call_count == 0, f"calls={model.call_count}")
+
+
+class _LineCollector(logging.Handler):
+    """Keeps every console line a test's logger writes."""
+
+    def __init__(self):
+        super().__init__()
+        self.line_list: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.line_list.append(record.getMessage())
+
+
+def _run_and_collect_lines(model,
+                           are_rejections_logged_by_caller: bool) -> list[str]:
+
+    kind = _register_fixture_kind()
+    collector = _LineCollector()
+    try:
+        ctx, job = _load_run_context(model, kind)
+        job.are_rejections_logged_by_caller = are_rejections_logged_by_caller
+        ctx.log.addHandler(collector)
+        chain_attempt_loop_runner.run_chain_attempt_loop(ctx=ctx,
+                                                         job=job,
+                                                         slug=SLUG,
+                                                         max_attempts=MAX_ATTEMPTS)
+    finally:
+        ctx.log.removeHandler(collector)
+        _remove_fixture_kind(kind)
+
+    return collector.line_list
+
+
+def test_a_resumed_life_asks_again_with_the_last_refusal_and_goes_on_numbering_the_attempts():
+    kind = _register_fixture_kind()
+    try:
+        model = fakes.scripted(_answer("asked again after the resume"))
+        ctx, job = _load_run_context(model, kind)
+        refusal = {"code": "FIXTURE_REFUSED", "detail": "the last attempt's refusal"}
+        for number in (1, 2):
+            ctx.store.record_attempt("frames_processing", SLUG, {"n": number, "validation": {"findings": [refusal]}})
+        ctx.store = RunStore.load(ctx.store.path)
+        outcome = chain_attempt_loop_runner.run_chain_attempt_loop(ctx=ctx,
+                                                                   job=job,
+                                                                   slug=SLUG,
+                                                                   max_attempts=MAX_ATTEMPTS)
+    finally:
+        _remove_fixture_kind(kind)
+    harness.check("the resumed life's first attempt is accepted", outcome.is_accepted is True, outcome.summary)
+    harness.check("as attempt 3, after the 2 an earlier life made", outcome.attempts == 3, f"attempts={outcome.attempts}")
+    first_text = model.calls[0][1].content[0]["text"]
+    harness.check("its request names the refusal that ended the earlier life", "FIXTURE_REFUSED" in first_text,
+                  first_text)
+    log_dir = ctx.store.list_attempts_for("frames_processing", SLUG)[-1]["logDir"]
+    harness.check("its log folder is attempt-3", log_dir.endswith("attempt-3"), log_dir)
+
+
+def test_a_stop_asked_before_an_attempt_ends_the_loop_with_no_model_call():
+    kind = _register_fixture_kind()
+    model = fakes.scripted(_answer("never asked"))
+    try:
+        ctx, job = _load_run_context(model, kind)
+        ctx.control_check = lambda: control_signal_service.STOP
+        chain_attempt_loop_runner.run_chain_attempt_loop(ctx=ctx,
+                                                         job=job,
+                                                         slug=SLUG,
+                                                         max_attempts=MAX_ATTEMPTS)
+        outcome = "returned"
+    except ControlStop as stop:
+        outcome = f"stopped: {stop}"
+    finally:
+        _remove_fixture_kind(kind)
+    harness.check("the loop stops before attempt 1", outcome.startswith("stopped") and "attempt 1" in outcome, outcome)
+    harness.check("and the model was never called", model.call_count == 0, f"calls={model.call_count}")
+
+
+def test_a_rejected_attempt_is_named_on_the_console_unless_its_caller_names_it():
+    line_list = _run_and_collect_lines(model=fakes.scripted(fakes.says("prose"), _answer("the record")),
+                                       are_rejections_logged_by_caller=False)
+    rejected_list = [line for line in line_list if "rejected:" in line]
+    harness.check("one line names the rejected attempt and why",
+                  len(rejected_list) == 1 and "attempt 1 rejected: MODEL_NO_STRUCTURED_OUTPUT" in rejected_list[0],
+                  str(line_list))
+    line_list = _run_and_collect_lines(model=fakes.scripted(fakes.says("prose"), _answer("the record")),
+                                       are_rejections_logged_by_caller=True)
+    harness.check("a caller that names the item itself gets no second line",
+                  not any("rejected:" in line for line in line_list), str(line_list))

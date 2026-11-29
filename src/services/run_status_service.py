@@ -22,6 +22,7 @@ from models import phase_guide
 from models.run_paths import RunPaths
 from models.ui_errors import UnknownRunFolderError
 from models.video_errors import AudioExtractionFailed, MissingMediaTool
+from services import attempt_log_service
 from services import audio_extraction_service
 from services import batch_summaries_service
 from services import control_signal_service
@@ -520,7 +521,7 @@ def _has_phase_worker(folder: Path,
     if not logs.is_dir():
         return False
 
-    return next(logs.glob(f"*/{name}/**/attempt-*"), None) is not None
+    return next(logs.glob(f"*/{name}/**/{attempt_log_service.ATTEMPT_DIR_GLOB}"), None) is not None
 
 
 def _find_document_file(folder: Path,

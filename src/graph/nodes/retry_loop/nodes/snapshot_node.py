@@ -1,8 +1,5 @@
 # <!-- sync: seed/graph.nodes.retry_loop.nodes.snapshot_node v1 -->
-"""Claim this attempt's log directory and snapshot what it may overwrite.
-
-Taken BEFORE the worker runs, so the attempt's validator can see what the attempt changed.
-"""
+"""Claim this attempt's log directory and copy there the files it may overwrite, as they are before the worker runs."""
 
 from __future__ import annotations
 
@@ -17,6 +14,7 @@ from services.artifact_snapshot_service import Snapshot
 
 def snapshot_node(state: AttemptState,
                   config: RunnableConfig) -> dict:
+
     ctx: RunContext = config["configurable"]["ctx"]
     job: JobRetryContext = config["configurable"]["job"]
 

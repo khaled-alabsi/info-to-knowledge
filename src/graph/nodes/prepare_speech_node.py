@@ -34,6 +34,7 @@ from models import output_contract
 from models.job_retry_context import JobRetryContext
 from models.run_context import RunContext
 from models.timing_handles import TimingHandles
+from services import attempt_log_service
 from services import call_log_service
 from services import chain_dispatch_service
 from services import dry_run_service
@@ -198,7 +199,7 @@ def _take_earlier_answer(ctx: RunContext,
     no call. A resume asked again after its checks were mended, and the call, told the last refusal, summarised the
     speech; the answer before it passed the mended checks."""
 
-    snapshots = sorted(ctx.paths.output_root.glob(f"logs/*/{PHASE}/{SLUG}/attempt-*/output-snapshot/"
+    snapshots = sorted(ctx.paths.output_root.glob(f"logs/*/{PHASE}/{SLUG}/{attempt_log_service.ATTEMPT_DIR_GLOB}/output-snapshot/"
                                                   f"{output_contract.SPEECH_FILE}"),
                        key=lambda path: path.stat().st_mtime, reverse=True)
     for snapshot in snapshots:
