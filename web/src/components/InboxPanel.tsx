@@ -275,11 +275,12 @@ function InboxSection({ kind, title, items, runs, ticked, isOpen, onToggleOpen, 
   const keys = rows.map((row) => row.key);
   const tickedCount = allRows.filter((row) => ticked.has(row.key)).length;
   const isAllTicked = keys.length > 0 && keys.every((key) => ticked.has(key));
-  // the types the list holds, with their counts, in a set order; the bar shows only when a row is ticked and the list
-  // holds two types or more
+  // the types the list holds, with their counts, in a set order; the bar shows on every list holding a ticked row, one
+  // of a single type too: shown only for two types or more, it stood on Done and not on the person's list of videos
+  // where the row was ticked (the owner: "it should be shown on the list level, where element selected also")
   const typeCounts = FILE_TYPE_ORDER.map((type) => ({ type, count: allRows.filter((row) => row.type === type).length }))
     .filter((entry) => entry.count > 0);
-  const isTypeBarShown = (tickedCount > 0 || shownType !== "") && typeCounts.length > 1;
+  const isTypeBarShown = (tickedCount > 0 || shownType !== "") && typeCounts.length > 0;
   // choosing a type ticks nothing by itself; the head's box then ticks exactly the rows shown, and unticks the others of
   // this list, so a list's hidden PDFs are never processed with its videos
   const tickShown = (isTicking: boolean) => onSelectAll(isTicking, shownType ? keys : undefined,

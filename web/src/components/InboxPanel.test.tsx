@@ -75,6 +75,20 @@ describe("InboxPanel own lists", () => {
     expect(saved.at(-1)).toEqual([{ id: "a", name: "Review later", members: [NEW_ITEM.video] }]);
   });
 
+  it("shows the Show filter on a list of videos alone once a row of it is ticked defect", async () => {
+    // A row ticked in a list holding only videos showed the Show filter on Done and none on the list itself.
+    // Now every list with a ticked row shows it, one of a single type too.
+    installServer({ "GET /api/inbox/trash": [], "GET /api/lists": { lists: [{ id: "a", name: "Review later",
+      members: [NEW_ITEM.video, STARTED_ITEM.video] }] }, "PUT /api/lists": (body: { lists: unknown[] }) => ({ lists: body.lists }) });
+    renderInbox();
+    const list = await screen.findByRole("button", { name: /^Review later/ });
+    if (list.getAttribute("aria-expanded") !== "true") await userEvent.click(list);
+    expect(screen.queryByRole("radiogroup", { name: "show one type in Review later" })).not.toBeInTheDocument();
+    await tick("Gateway.mp4");
+    const bar = screen.getByRole("radiogroup", { name: "show one type in Review later" });
+    expect(within(bar).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["All 2", "Videos 2"]);
+  });
+
   it("shows a done row of a list under Done too, and keeps it in its list defect", async () => {
     // A row put in a list left Done once its processing ended, so a finished run was in the list alone.
     // Now a done row stands in Done and stays in its list; a row not done still stands in its list alone.
