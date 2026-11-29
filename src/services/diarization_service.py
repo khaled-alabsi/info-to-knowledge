@@ -24,7 +24,6 @@ from __future__ import annotations
 import gc
 import importlib
 import os
-import wave
 from pathlib import Path
 from typing import Any, Callable
 
@@ -35,6 +34,7 @@ from config import DiarizationSettings
 from models.diarization_errors import DiarizationFailed, DiarizationUnavailable
 from models.endpoint_errors import EndpointError
 from models.endpoint_spec import EndpointSpec
+from models.video_errors import AudioExtractionFailed
 from services import audio_upload_service
 from services import endpoint_client
 
@@ -42,7 +42,7 @@ __all__ = ["PACKAGE", "SAMPLE_RATE", "REMOTE_DEVICE", "is_installed", "resolve_d
            "describe_diarization", "compute_speaker_turns"]
 
 PACKAGE = "pyannote.audio"
-SAMPLE_RATE = 16000
+SAMPLE_RATE = audio_upload_service.SAMPLE_RATE
 # What a result names as its device when a server did the work: the program used none of its own
 REMOTE_DEVICE = "remote"
 NOT_INSTALLED = ("speaker diarization needs the optional package `pyannote.audio`. Install it with: "
@@ -66,28 +66,17 @@ def _import_torch() -> Any:
     return importlib.import_module("torch")
 
 
-def _read_wav_samples(wav_path: Path) -> numpy.ndarray:
-    """A 16 kHz mono 16-bit WAV, as phase 1's extraction writes it, as float samples between -1 and 1."""
-
-    with wave.open(str(wav_path), "rb") as reader:
-        if (reader.getframerate(), reader.getnchannels(), reader.getsampwidth()) != (SAMPLE_RATE, 1, 2):
-            raise DiarizationFailed(f"{wav_path.name} is not 16 kHz mono 16-bit PCM: rate {reader.getframerate()}, "
-                                    f"{reader.getnchannels()} channel(s), {reader.getsampwidth() * 8}-bit")
-        raw = reader.readframes(reader.getnframes())
-
-    return numpy.frombuffer(raw, dtype="<i2").astype(numpy.float32) / 32768.0
-
-
 def _join_parts_on_meeting_clock(parts: list[tuple[Path, float]]) -> numpy.ndarray:
-    """Every part's samples at its offset in seconds, in one array: silence fills a gap, and where a part's audio runs
-    past the next part's offset, the next part wins."""
+    """Every part's samples at its offset on the meeting's clock, as the speech server is sent them
+    (`audio_upload_service.join_parts_pcm`), as float samples between -1 and 1. A part in another format is a
+    `DiarizationFailed`: the transcript is kept without speakers."""
 
-    placed = [(round(offset_s * SAMPLE_RATE), _read_wav_samples(path)) for path, offset_s in parts]
-    meeting = numpy.zeros(max((start + len(samples) for start, samples in placed), default=0), dtype=numpy.float32)
-    for start, samples in placed:
-        meeting[start:start + len(samples)] = samples
+    try:
+        pcm = audio_upload_service.join_parts_pcm(parts=parts)
+    except AudioExtractionFailed as exc:
+        raise DiarizationFailed(str(exc)) from exc
 
-    return meeting
+    return numpy.frombuffer(pcm, dtype="<i2").astype(numpy.float32) / 32768.0
 
 
 def _load_pretrained_pipeline(settings: DiarizationSettings,

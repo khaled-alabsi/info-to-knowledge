@@ -24,8 +24,8 @@ _LETTERS = string.ascii_uppercase
 
 
 def _compute_overlap_seconds(start: float,
-                     end: float,
-                     turn: dict) -> float:
+                             end: float,
+                             turn: dict) -> float:
     """Seconds of `start`-`end` inside the turn; a word of no length counts 1 when its moment is inside."""
 
     if end <= start:
@@ -35,8 +35,8 @@ def _compute_overlap_seconds(start: float,
 
 
 def _compute_cover_by_label(start: float,
-                        end: float,
-                        turns: list[dict]) -> dict[str, float]:
+                            end: float,
+                            turns: list[dict]) -> dict[str, float]:
     covered: dict[str, float] = {}
     for turn in turns:
         seconds = _compute_overlap_seconds(start, end, turn)
