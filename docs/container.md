@@ -125,6 +125,29 @@ settings profile (switched on by the image through `I2K_PROFILE=container`) alre
 }
 ```
 
+The default settings call two models: `qwen3.6-35b-a3b-mtp` writes the notes and the document, and `lfm2.5-vl-3b`
+(LiquidAI/LFM2.5-VL-3B-GGUF, `Q8_0` with its `F16` picture reader) drops repeated frames. LM Studio serves both from
+port 1234. llama.cpp's `llama-server` serves one model, so start one server per model, each with its picture reader
+and the name the settings ask for:
+
+```powershell
+llama-server -m Qwen3.6-35B-A3B.gguf --mmproj mmproj-qwen3.6-35b-a3b-f16.gguf --alias qwen3.6-35b-a3b-mtp --host 0.0.0.0 --port 1234 --jinja
+llama-server -m LFM2.5-VL-3B-Q8_0.gguf --mmproj mmproj-LFM2.5-VL-3B-F16.gguf --alias lfm2.5-vl-3b --host 0.0.0.0 --port 1235 -ngl 0 --jinja
+```
+
+`-ngl 0` keeps the small model on the processor when the graphics card is full with the large one. Then name the
+second server in `playbook.local.json`:
+
+```json
+{
+  "hosts": {"picture-server": {"url": "http://host.containers.internal:1235/v1"}},
+  "models": {"lfm-vl-3b": {"host": "picture-server"}}
+}
+```
+
+Restart the container after you change the file (`podman compose down`, then `podman compose up -d`). The Settings
+page names any model whose server does not answer.
+
 A provider set, or a host added to `hosts` and named in a model's `host`, in `playbook.local.json` can reach any other machine. Compose adds
 `host.containers.internal` with `extra_hosts`, so it also works with Docker on Linux.
 
