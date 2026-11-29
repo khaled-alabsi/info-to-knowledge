@@ -313,7 +313,7 @@ def start_unit(ctx: RunContext,
     """The start of a frame, a group, a part or a phase: now, and the first attempt its calls will carry. A frame, a
     group or a part says what it starts, so a long call never leaves the console silent: its `label` when it has one
     (a phase-4 follow-up's place, `outline 3 of 11`), its own name when `label` is None or empty. A phase says
-    nothing."""
+    nothing. It also sets the place every later model call is counted under, until the next `start_unit`."""
 
     now = datetime.now()
     name = label or (_render_unit_name(ctx, slug, frame_slugs or []) if slug else "")

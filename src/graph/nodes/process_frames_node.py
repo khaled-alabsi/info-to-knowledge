@@ -1166,21 +1166,22 @@ def _run_critique_and_second_pass(ctx: RunContext,
     the mood after them; the slug of the call that did not pass, when one did not: a block stops phase 3."""
 
     frames_settings = app_config.settings.frames_processing
-    # A batch of figures alone is criticised whatever the PDF switch says: with no check a chart's misread curve reached
-    # the document (DEFECTS 489)
-    is_figure_batch = bool(covered) and _list_figure_slugs(ctx) >= {item["slug"] for item in covered}
-    is_criticised_figure_batch = is_figure_batch and frames_settings.is_pdf_figure_critique_on
-    if (frames_settings.is_critique_on and not frames_settings.is_pdf_critique_on and not is_criticised_figure_batch
-            and phase_file_service.is_pdf_run(ctx.paths)):
-        ctx.log.info(f"  {group_slug}: no critique and no repair, framesProcessing.isPdfCritiqueOn is off for a PDF")
-
-        return BatchFollowUpResult(summary=summary, atmosphere=atmosphere)
     if not frames_settings.is_critique_on:
         if frames_settings.is_critique_repair_on:
             # The repair has nothing to repair FROM: a run line that turned the whole critique off should not have to
             # turn its repair off as well (the owner).
             ctx.log.info(f"  {group_slug}: no repair, framesProcessing.isCritiqueOn is off and there is nothing to "
                          f"repair from")
+
+        return BatchFollowUpResult(summary=summary, atmosphere=atmosphere)
+    # A batch of figures alone is criticised whatever the PDF switch says: with no check a chart's misread curve reached
+    # the document (DEFECTS 489)
+    is_figure_batch = bool(covered) and _list_figure_slugs(ctx) >= {item["slug"] for item in covered}
+    is_criticised_figure_batch = is_figure_batch and frames_settings.is_pdf_figure_critique_on
+    is_skipped_for_pdf = (not frames_settings.is_pdf_critique_on and not is_criticised_figure_batch
+                          and phase_file_service.is_pdf_run(ctx.paths))
+    if is_skipped_for_pdf:
+        ctx.log.info(f"  {group_slug}: no critique and no repair, framesProcessing.isPdfCritiqueOn is off for a PDF")
 
         return BatchFollowUpResult(summary=summary, atmosphere=atmosphere)
     rules = _request_critique(ctx, group_slug, covered, summary, atmosphere)
@@ -1305,6 +1306,8 @@ def _process_frame_batch(ctx: RunContext,
     # STEP 4: the others are repaired as the settings allow: together in rounds, told what this call got right, why each
     # failed and why the account failed when it did; each alone; or blocked. A cut batch goes back in halves
     if failed:
+        # Every frame goes back, the ones just accepted too: each half removes its frames' records and asks them again,
+        # and what the halves write replaces this call's `written`
         if is_sent_back_in_halves:
             return _process_halves(ctx, items)
         repaired = _repair_failed_frames(ctx, items, failed, repair, finish_reason, summary_reason)
@@ -1408,8 +1411,7 @@ def list_unfinished_batches(ctx: RunContext) -> list[tuple[str, list[dict]]]:
     """The accepted frames no batch account covers, grouped by the batch call whose account covers them last, as
     (that call's group slug, its frames). A batch that blocked on one of its frames under zero repair, or a run stopped
     between a batch's answer and its follow-ups, leaves its accepted frames so: a resume asks only the frames with no
-    notes, and froscon talk 3211's frames 29 to 54 and 57 to 71 reached phase 4 with no critique, no second pass and no
-    open questions (DEFECTS 285)."""
+    notes, and those frames would reach phase 4 with no critique, no second pass and no open questions (DEFECTS 285)."""
 
     covered = {index for batch in batch_summaries_service.read_batch_summaries(ctx.paths) for index in batch["frames"]}
     accepted = {record["slug"] for record in frame_records_service.read_frame_records(ctx.paths)}

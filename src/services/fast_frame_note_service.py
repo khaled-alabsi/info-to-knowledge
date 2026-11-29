@@ -171,7 +171,7 @@ def describe_session(ctx: RunContext,
 
     # STEP 2: each frame a follow-up of the session; its note appended the moment it comes, so a kill loses no frame
     # that was described. What the person wrote to the worker comes before the next frame
-    for call, item in enumerate(items):
+    for call_number, item in enumerate(items):
         conversation_message_service.add_waiting_to_conversation(messages_path, messages)
         messages.append(_build_frame_message(ctx.paths, item, settings.frame_width))
         started = time.monotonic()
@@ -195,14 +195,14 @@ def describe_session(ctx: RunContext,
                                       slug=session_slug,
                                       turn=_build_turn(reply=reply,
                                                        frame_number=_read_frame_number(item),
-                                                       call=call))
+                                                       call=call_number))
         is_cut = (reply.response_metadata or {}).get("finish_reason") == "length"
         if is_cut:
             messages.pop()
         else:
             messages.append(reply)
-            for call in reply.tool_calls or []:
-                messages.append(ToolMessage(content="Noted.", tool_call_id=call.get("id") or "submit_note"))
+            for tool_call in reply.tool_calls or []:
+                messages.append(ToolMessage(content="Noted.", tool_call_id=tool_call.get("id") or "submit_note"))
         ctx.store.set_item_status(item["slug"], "written", attempts=1)
         kept = "" if channel == "tool" else ", no submit_note: its text kept"
         kept += f", cut at {settings.frame_max_tokens:,} tokens and left out of the session" if is_cut else ""
