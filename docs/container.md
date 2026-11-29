@@ -15,16 +15,16 @@ on your machine and are mounted into the container, so the image stays small and
 
 ## Before you start
 
-`podman compose` needs a compose program beside Podman, and Podman's installer brings none, so install one with
-`pip install podman-compose` (or install Docker Compose). On Windows, install Podman from its installer on podman.io,
-which needs WSL 2 (`wsl --install`, as an administrator, once). Since `podman-compose` is a Python program, install
-Python first and open a new terminal, then start Podman's Linux machine before each session:
+`podman compose` needs a compose program beside Podman, and Podman's installer brings none: install Docker Compose
+(one program, no Python needed) or `pip install podman-compose`. On Windows, install Podman from its installer on
+podman.io, which needs WSL 2 (`wsl --install`, as an administrator, once), then put Docker Compose in a folder on your
+`Path` and start Podman's Linux machine before each session:
 
 ```powershell
-winget install -e --id Python.Python.3.12 --scope user   # once, then open a new terminal
-python -m pip install --user podman-compose           # once
-$scripts = python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))"
-[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$scripts", 'User')   # once
+$bin = "$env:LOCALAPPDATA\docker-compose"                                    # once: Docker Compose, one file
+New-Item -ItemType Directory -Force $bin | Out-Null
+curl.exe -sSL -o "$bin\docker-compose.exe" https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-windows-x86_64.exe
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$bin", 'User')   # once, then open a new terminal
 podman machine init                                   # once
 podman machine set --user-mode-networking=true        # once
 wsl --shutdown                                        # once, after the line above
@@ -32,8 +32,8 @@ Set-Content .env "I2K_HOST_ADDRESS=192.168.127.254" -Encoding ascii   # once, in
 podman machine start
 ```
 
-The `pip` line and the two after it put `podman-compose` in a folder on your `Path`, where `podman compose` finds it
-once you open a new terminal. The `--user-mode-networking` line lets the container reach the model servers on your PC,
+The first four lines put `docker-compose.exe` in a folder on your `Path`, where `podman compose` finds it once you open
+a new terminal. The `--user-mode-networking` line lets the container reach the model servers on your PC,
 and the `.env` file names your PC's address in that network, 192.168.127.254.
 
 When `podman machine start` stops with "route state is missing a default route", the machine's network was left
