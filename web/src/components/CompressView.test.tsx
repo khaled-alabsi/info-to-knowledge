@@ -53,5 +53,13 @@ describe("CompressView", () => {
     expect(screen.getByRole("checkbox", { name: "tick AcmeSync-kickoff" })).toBeDisabled();
     await userEvent.click(screen.getByRole("checkbox", { name: "tick Jonas-onboarding" }));
     expect(screen.getByRole("button", { name: /Compress 1/ })).toBeDisabled();
+    // the summary line: the whole size, the video on and how many wait
+    expect(screen.getByRole("status")).toHaveTextContent("3 videos · 900 MB in all · compressing Gateway-review, 42% · 1 more waiting");
+  });
+
+  it("shows the videos' whole size when nothing is compressing", async () => {
+    installServer({ "GET /api/videos/compression": VIDEOS });
+    render(<CompressView onBack={() => {}} onMessage={() => {}} />);
+    expect(await screen.findByRole("status")).toHaveTextContent(/^3 videos · 900 MB in all$/);
   });
 });

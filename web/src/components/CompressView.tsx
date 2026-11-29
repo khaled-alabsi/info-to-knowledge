@@ -50,6 +50,8 @@ export default function CompressView({ onBack, onMessage }: { onBack: () => void
     return () => window.clearInterval(timer);
   }, [isBusy, load]);
 
+  const compressing = (videos ?? []).find((video) => video.state === "compressing");
+  const waitingCount = (videos ?? []).filter((video) => video.state === "waiting").length;
   const tickable = (videos ?? []).filter(canTick);
   const chosen = tickable.filter((video) => ticked.has(buildKey(video)));
   const chosenBytes = chosen.reduce((sum, video) => sum + video.size_bytes, 0);
@@ -96,7 +98,15 @@ export default function CompressView({ onBack, onMessage }: { onBack: () => void
           </div>
         )}
       </div>
-      {isBusy && <p className="muted">A compression is running; the list follows it.</p>}
+      {/* the whole size first, and while a batch runs which video it is on and how many wait (the owner: "show the total
+          current size and if compressing is working ... how many left like the progress") */}
+      {videos !== null && videos.length > 0 && (
+        <p className="muted compress-summary" role="status">
+          {videos.length} video{videos.length === 1 ? "" : "s"} · {formatSize(videos.reduce((sum, video) => sum + video.size_bytes, 0))} in all
+          {compressing && <> · <strong>compressing {compressing.display_name || compressing.name}, {Math.round(compressing.progress * 100)}%</strong></>}
+          {isBusy && <> · {waitingCount} more waiting</>}
+        </p>
+      )}
       {videos === null && <p className="muted">Loading…</p>}
       {videos?.length === 0 && <p className="muted">No done run has a video.</p>}
       <ul className="manager-runs">
