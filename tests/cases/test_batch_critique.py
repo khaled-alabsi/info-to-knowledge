@@ -305,6 +305,22 @@ def test_a_critique_whose_summary_names_a_mistake_is_asked_again_from_the_mistak
     harness.check("when the second answer is on other frames too, it is still Nothing to criticise", record["rules"] == [], str(record))
 
 
+def test_a_critique_asked_again_from_its_mistakes_logs_the_request_its_kept_reply_was_sent_defect():
+    # The defect: when the answer from the mistakes alone was dropped too, the call log showed that request beside the
+    # first reply. The fix: the log holds the summary's request, the one the kept reply answered
+    group = _batch_answer()
+    settled = AIMessage(content="## MISTAKES FOUND\nAn arrow kept from the frame before: frame 0\n\n## REJECTED\n"
+                                "frame 1: the outline is whole\n\n## NOT CHECKED YET\nNone")
+    on_other_frame = {**RULE, "name": "A label nobody quoted", "frames": [1]}
+    with fx.critique_switches(is_critique_on=True, is_critique_repair_on=False), fx.max_attempts(1):
+        ctx, _state = _run(group, fakes.cut_off("frame 0 checked, frame 1 checked. " * 20), settled,
+                           fakes.critique([on_other_frame]), fakes.critique([on_other_frame]), fakes.nothing_open())
+    logged = call_log_service.read_call_log(call_log_service.build_call_log_path(ctx.paths, "frames-000-001-critique"))
+    human = str(logged["request"]["human"])
+    harness.check("the logged request is the summary's, not the mistakes alone",
+                  "found the mistakes below" not in human and "frame 1: the outline is whole" in human, human[-400:])
+
+
 def test_a_critique_whose_thinking_found_no_mistake_is_answered_by_the_program():
     """Asked to write the answer from a summary saying "None found", a call with no thinking named two mistakes no
     note held, on every frame of the batch (pdf-02, 2026-10-21; DEFECTS 136)."""
@@ -727,3 +743,19 @@ def test_a_rule_keeps_no_remark_of_the_critique_s_own_reasoning_defect():
     harness.check("a bracket that explains stays", rule["where"][0].endswith("(the label stands above the box)"),
                   str(rule["where"]))
     harness.check("a doubt in the rule's own line leaves it", "wait" not in json.dumps(rule).casefold(), json.dumps(rule))
+
+
+def test_a_cut_critique_whose_summary_call_fails_is_asked_again_with_no_summary_defect():
+    # The defect: the host failing while a cut critique's thinking was summarised ended the whole run. The fix: the
+    # failure is named on the console, the attempt is rejected as cut, and the next one opens with no summary
+    group = fakes.frame_notes(batch_summary=frame_batch_fixtures.BATCH_SUMMARY, atmosphere=frame_batch_fixtures.ATMOSPHERE,
+                              frames=[{**frame_batch_fixtures.RECORD, "frame": 0}, {**frame_batch_fixtures.RECORD, "frame": 1}])
+    model = fakes.scripted(group, fakes.cut_off("frame 0 checked ... " * 20), fakes.host_error("Model unloaded"),
+                           fakes.critique(), fakes.nothing_open())
+    ctx = frame_batch_fixtures.load_run_context(model, count=2)
+    with fx.critique_switches(is_critique_on=True, is_critique_repair_on=False), fx.max_attempts(2):
+        state = frame_batch_fixtures.run_frames_processing(ctx, ["frame-000", "frame-001"], frames_per_call=2)
+    harness.check("the batch's frames are written", state["written"] == ["frame-000", "frame-001"], str(state["written"]))
+    second = model.calls[3] if len(model.calls) > 3 else []
+    harness.check("the second critique attempt carries no summary", not any(
+        "## Summary" in str(message.content) for message in second), f"calls={len(model.calls)}")

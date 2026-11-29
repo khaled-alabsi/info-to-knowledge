@@ -123,8 +123,13 @@ def _summarise_cut_thinking(ctx: RunContext,
     why = ("stopped: its thinking repeated the same passage" if is_loop
            else f"cut at the output limit after {result.output_tokens or '?'} tokens while thinking")
     ctx.log.warning(f"  {name} attempt {state['attempt']}: {why}; compacting its thinking for the next attempt …")
-    compaction = thinking_compaction_service.summarise_cut_thinking(
-        ctx.model, _build_call_spec(ctx, job, LIVE_COMPACTION_FILE), result.thinking)
+    try:
+        compaction = thinking_compaction_service.summarise_cut_thinking(
+            ctx.model, _build_call_spec(ctx, job, LIVE_COMPACTION_FILE), result.thinking)
+    except Exception as exc:  # noqa: BLE001 (a host that failed rejects the attempt, as any other call of it)
+        ctx.log.warning(f"  {name} attempt {state['attempt']}: the summary call failed ({type(exc).__name__}: {exc}); "
+                        f"the next attempt opens with no summary")
+        return ""
     path = thinking_compaction_service.write_compaction(job.handles.log.directory, name, result.output_tokens, compaction,
                                                         is_loop)
     ctx.log.warning(f"  {name} attempt {state['attempt']}: compacted {compaction.thinking_chars:,} characters of "
@@ -184,13 +189,14 @@ def _write_reply_from_summary(ctx: RunContext,
         if finished.parsed.get("is_nothing_to_criticise") and mistakes:
             # Every rule of the first answer was on frames the summary does not name, so the mistake the thinking
             # found was answered "Nothing to criticise" (DEFECTS 437): once more, from the mistakes alone
-            finish_messages = [*call.messages, HumanMessage(
+            mistakes_messages = [*call.messages, HumanMessage(
                 content=compaction_prompt_loader.read_cut_thinking_finish_mistakes().format(mistakes=mistakes))]
             again = chain_dispatch_service.invoke_chain(
-                ctx.model, _build_call_spec(ctx, job, LIVE_FINISH_FILE, NO_THINKING), finish_messages)
+                ctx.model, _build_call_spec(ctx, job, LIVE_FINISH_FILE, NO_THINKING), mistakes_messages)
             if again.parsed is not None:
                 again = _keep_summary_rules(again, summary)
-                finished = again if not again.parsed.get("is_nothing_to_criticise") else finished
+                if not again.parsed.get("is_nothing_to_criticise"):
+                    finished, finish_messages = again, mistakes_messages
         # Its rules given, a reply ran on through the instruction's list of non-mistakes until the loop check stopped
         # it, and was refused as looped (Lecture 7 frames 1 to 13, DEFECTS 552): the rules kept, all on the summary's
         # frames, are its answer
