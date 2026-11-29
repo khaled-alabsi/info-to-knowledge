@@ -5,6 +5,7 @@ before the rename keeps the same record in `run-worker-set.json`, which is read 
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import config
@@ -41,6 +42,10 @@ def resolve_provider_set(folder: Path,
     its own: a set other than `default` that nobody asked for (the settings' `defaultProviderSet`) is kept at once."""
 
     kept = read_chosen_provider_set(folder)
+    if kept and not requested and not _is_known_set(kept):
+        logging.getLogger(__name__).warning("the provider set %r this run was made on is no longer in the settings: "
+                                            "the run goes on with the settings' default set", kept)
+        kept = None
     name = requested or kept or ""
     if not name:
         name = config.read_layers(profile_name=config.PROFILE_NAME,
@@ -51,3 +56,15 @@ def resolve_provider_set(folder: Path,
     is_to_keep = name != kept and (bool(requested) or name != config.DEFAULT_PROVIDER_SET_NAME)
 
     return name, is_to_keep
+
+
+def _is_known_set(name: str) -> bool:
+    """Whether the settings still hold a provider set of this name: a machine taken out of the settings leaves the runs
+    made on it naming a set that is gone."""
+
+    try:
+        config.read_layers(profile_name=config.PROFILE_NAME, provider_set_name=name)
+    except ValueError:
+        return False
+
+    return True

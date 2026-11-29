@@ -96,6 +96,27 @@ def test_a_run_folder_made_before_the_rename_keeps_its_set_defect():
     harness.check("the new file wins once written", both == "Mac", str(both))
 
 
+def test_a_run_whose_kept_set_left_the_settings_resumes_on_the_default_set_defect():
+    # Defect: a machine taken out of the settings left the runs made on it naming a provider set no entry holds, and every
+    # resume or branch of them was refused by name. Fix: a kept name the settings no longer hold falls back to the default.
+    folder = Path(tempfile.mkdtemp())
+    run_folder = folder / "run"
+    run_folder.mkdir()
+    (run_folder / output_contract.RETIRED_RUN_WORKER_SET_FILE).write_text('{"name": "Laptop"}', encoding="utf-8")
+    previous = _use_settings(folder, _SETTINGS)
+    try:
+        resumed = run_provider_set_service.resolve_provider_set(run_folder, "")
+        asked = None
+        try:
+            run_provider_set_service.resolve_provider_set(run_folder, "Laptop")
+        except ValueError as error:
+            asked = str(error)
+    finally:
+        _give_back(previous)
+    harness.check("a resume with no flag runs on the default set", resumed == ("default", False), str(resumed))
+    harness.check("a gone set asked for by name is still refused", asked is not None and "Laptop" in asked, str(asked))
+
+
 def test_a_queued_job_saved_with_the_old_field_keeps_its_set_defect():
     # Defect: a job saved in `ui/jobs.json` before the rename holds `worker_set`, which the renamed request refused to
     # build. Fix: `RunJobRequest.from_dict` reads the old field as `provider_set`.
