@@ -19,6 +19,7 @@ from support import media_fixtures
 
 import config
 from models import output_contract
+from models.input_range_spec import InputRangeSpec
 from models.pipeline_errors import MissingPhaseInput
 from models.run_paths import RunPaths
 from models.shared_screen_result import SharedScreenResult
@@ -145,6 +146,19 @@ def test_interval_mode_follows_the_clock_and_still_comes_back_in_order():
     capped = frame_extraction_service.extract_frames(video, folder / "capped",
                                                      config.FrameSettings(mode="interval", per_minute=600, max_count=2))
     harness.check("max_count caps interval mode too", len(capped["items"]) == 2, str(capped["items"]))
+
+
+def test_interval_mode_with_a_time_range_takes_the_frames_its_range_asks_for_defect():
+    # A run's range of a long recording got a few frames in interval mode: the scoring step was sized for the whole
+    # video, so only a few scored frames fell inside the range. The step is now sized for the range's own frames.
+    folder = Path(tempfile.mkdtemp())
+    video = media_fixtures.build_three_scene_video(folder)
+    settings = config.FrameSettings(mode="interval", per_minute=400, max_count=60)
+    frames = frame_extraction_service.extract_frames(video, folder / "frames", settings,
+                                                     input_range=InputRangeSpec(start_s=0.0, end_s=1.5))
+    timestamps = [item["timestamp"] for item in frames["items"]]
+    harness.check("1.5 s at 400 per minute is 10 frames, all inside the range",
+                  len(timestamps) == 10 and all(time < 1.5 for time in timestamps), str(timestamps))
 
 
 def test_a_file_that_is_not_a_video_is_refused_by_name():

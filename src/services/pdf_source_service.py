@@ -1494,7 +1494,9 @@ def build_page_slices(segments: list[dict],
     Sliced as speech, a table became one line and a page's words ran on into the next page's heading, as a sentence
     said across a frame's end does."""
 
-    pages = ["\n\n".join(segment["text"] for segment in segments if segment.get("page") == number)
-             for number in page_numbers]
+    texts_by_page: dict[int, list[str]] = {}
+    for segment in segments:
+        texts_by_page.setdefault(segment.get("page"), []).append(segment["text"])
+    pages = ["\n\n".join(texts_by_page.get(number, [])) for number in page_numbers]
 
     return [{"before": pages[index - 1] if index else "", "current": text} for index, text in enumerate(pages)]

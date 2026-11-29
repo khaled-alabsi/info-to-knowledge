@@ -1093,7 +1093,7 @@ def test_a_step_replacing_the_text_of_the_frame_before_is_no_build_step_defect()
     kept = [{"slug": "frame-001", "path": "frames/frame-001.jpg"},
             {"slug": "frame-002", "path": "frames/frame-002.jpg", "stepOf": "frame-001"},
             {"slug": "frame-003", "path": "frames/frame-003.jpg", "stepOf": "frame-001"}]
-    staying, replacing = frame_preparation_service._drop_replacing_step_marks(kept, folder)
+    staying, replacing = frame_preparation_service._clear_replacing_step_marks(kept, folder)
     harness.check("the replacing step is a screen of its own, the next step a step of it",
                   replacing == ["frame-002"] and "stepOf" not in staying[1] and staying[2]["stepOf"] == "frame-002",
                   str(staying))

@@ -262,24 +262,24 @@ def _drop_cut_aways(kept: list[dict],
     return staying, dropped
 
 
-def _drop_replacing_step_marks(kept: list[dict],
-                               frames_dir: Path) -> tuple[list[dict], list[str]]:
+def _clear_replacing_step_marks(kept: list[dict],
+                                frames_dir: Path) -> tuple[list[dict], list[str]]:
     """The kept frames with every build step that replaced the text of the frame before it made a screen of its own,
     the later steps of its build made steps of it, and those frames' slugs (DEFECTS 326): a quote shown in place of a
     slide's question was marked its step, and its notes said the quote was added below the question."""
 
-    replacing = set(empty_step_service.list_replacing_steps(kept, frames_dir))
+    cleared_slugs = set(empty_step_service.list_replacing_steps(kept, frames_dir))
     staying: list[dict] = []
     renamed: dict[str, str] = {}
     for item in kept:
         start = renamed.get(str(item.get("stepOf") or ""), item.get("stepOf"))
-        if item["slug"] in replacing:
+        if item["slug"] in cleared_slugs:
             renamed[str(item["stepOf"])] = item["slug"]
             staying.append({key: value for key, value in item.items() if key != "stepOf"})
         else:
             staying.append({**item, "stepOf": start} if item.get("stepOf") else item)
 
-    return staying, sorted(replacing)
+    return staying, sorted(cleared_slugs)
 
 
 def _drop_empty_steps(kept: list[dict],
@@ -533,7 +533,7 @@ def prepare_frames(ctx: RunContext) -> dict:
 
     # STEP 4c: the build steps that replaced the text of the frame before are screens of their own; then the build
     # steps that add nothing to the frame before them (a drawn hand moved, the same slide zoomed)
-    kept, replacing = _drop_replacing_step_marks(kept, frames_dir)
+    kept, replacing = _clear_replacing_step_marks(kept, frames_dir)
     if replacing:
         ctx.log.info(f"  replaced text: {len(replacing)} frame(s) no longer build steps, the frame before's text replaced")
     kept, empty_steps = _drop_empty_steps(kept, frames_dir)

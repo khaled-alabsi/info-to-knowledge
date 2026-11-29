@@ -93,6 +93,20 @@ def test_phase_2_takes_frames_only_inside_the_window_each_at_its_own_time():
                   == [f"frame-{index:03d}" for index in range(len(window))], str([item["slug"] for item in window]))
 
 
+def test_phase_2_s_interval_mode_takes_the_frames_a_window_asks_for_defect():
+    # Interval mode on a window of a recording took fewer frames than the window asks for: its scoring step was sized
+    # for the whole video. The step is now sized for the window's own frames.
+    if not VIDEO.is_file():
+        print(f"scene video not built: run {VIDEO.parent / 'render.sh'} (needs Chrome and ffmpeg): skipped")
+        return
+    settings = config.FrameSettings(mode="interval", per_minute=40, max_count=60)
+    window = frame_extraction_service.extract_frames(VIDEO, Path(tempfile.mkdtemp()) / "frames", settings,
+                                                     input_range=InputRangeSpec(start_s=15.0, end_s=30.0))["items"]
+    times = [item["timestamp"] for item in window]
+    harness.check("15 s at 40 per minute is 10 frames, every one inside the window",
+                  len(times) == 10 and all(15.0 <= time < 30.0 for time in times), str(times))
+
+
 def test_phase_2_reads_the_run_s_window_from_its_folder():
     if not VIDEO.is_file():
         return
@@ -106,7 +120,7 @@ def test_phase_2_reads_the_run_s_window_from_its_folder():
     run_dir = paths.output_root / "logs" / "2026-11-09_21-00"
     run_dir.mkdir(parents=True, exist_ok=True)
     ctx = SimpleNamespace(repository=folder, module=video.name, paths=paths, run_dir=run_dir,
-                          log=logging.getLogger("test"))
+                          log=logging.getLogger("test"), control_check=None)
     frames = config.settings.frames
     names = ("selection_mode", "is_knowledge_filter_on", "is_text_only_mark_on", "is_board_stage_on",
              "is_redundancy_filter_on", "is_similarity_recheck_on")

@@ -132,9 +132,7 @@ def _prepare_fresh(ctx: RunContext) -> dict:
         # The traceback goes to the run's log at debug level, so the console keeps one line and the cause is kept
         ctx.log.debug("phase %s's traceback", PHASE_NUMBER, exc_info=True)
         # The stage that raised is closed as failed: left running, the page counted its clock under a failed phase
-        for stage in progress_service.read_progress(ctx.run_dir):
-            if stage["status"] == "running":
-                progress_service.mark_stage_failed(ctx.run_dir, stage["name"])
+        progress_service.mark_running_stage_failed(run_dir=ctx.run_dir)
 
         return _mark_failed(ctx, f"{type(exc).__name__}: {exc}")
     phase_file_service.write_phase_file(ctx.paths, PHASE_NUMBER,

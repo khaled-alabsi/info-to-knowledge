@@ -221,6 +221,13 @@ def _keep_window_scores(scores: dict[int, float],
             if number < len(times) and window[0] <= times[number] < window[1]}
 
 
+def _count_window_frames(video: dict,
+                         window: tuple[float, float]) -> int:
+    """How many frames of the recording lie in `window`, in seconds of the recording."""
+
+    return sum(1 for time in video["frameTimes"] if window[0] <= time < window[1])
+
+
 def _choose_interval_frames(scores: dict[int, float],
                             wanted: int) -> list[int]:
     """The `wanted` most different candidates, returned in chronological order."""
@@ -1056,8 +1063,10 @@ def extract_frames(video_path: Path,
             items = _write_frames(capture, numbers, scores, video, frames_dir, settings)
         else:
             wanted = max(1, min(int(round((end_s - start_s) / 60 * settings.per_minute)), settings.max_count))
-            scores = _keep_window_scores(_score_frames(capture, step=max(1, video["frameCount"] // (wanted * 2))), video,
-                                         window)
+            # The step is sized for the window's own frames: sized for the whole video, a short window of a long
+            # recording held only a few scored frames and got fewer than it asks for (DEFECTS 753)
+            step = max(1, _count_window_frames(video, window) // (wanted * 2))
+            scores = _keep_window_scores(_score_frames(capture, step=step), video, window)
             numbers = _choose_interval_frames(scores, wanted)
             items = _write_frames(capture, numbers, scores, video, frames_dir, settings)
     finally:
