@@ -53,13 +53,13 @@ function buildRunSummary(name: string, change: Partial<RunSummary>): RunSummary 
 
 export const RUNS: RunSummary[] = [
   buildRunSummary("gateway-review", { video: "inbox/Gateway review.mp4", has_document: true,
-    topic: "Gateway rollout plan", tags: ["acmesync", "gateway"], state_at: NOW_S - 3600 }),
+    topic: "Gateway rollout plan", tags: ["acmesync", "gateway", "from-video"], state_at: NOW_S - 3600 }),
   buildRunSummary("jonas-onboarding", { video: "inbox/Jonas onboarding.m4a", status: "blocked", is_audio: true,
     stopped_phase: 3, state_at: NOW_S - 600 }),
   // a run folder whose recording is in no inbox list: it stands in the inbox's Done list by itself
   buildRunSummary("acmesync-retro", { video: "", has_document: true, topic: "AcmeSync sprint retrospective",
     file_type: "pdf", size_bytes: 27_803_017,
-    tags: ["acmesync"], state_at: NOW_S - 7200 }),
+    tags: ["acmesync", "from-pdf"], state_at: NOW_S - 7200 }),
 ];
 
 export function buildJob(jobId: string, change: Partial<Job>, request: Partial<Job["request"]>): Job {

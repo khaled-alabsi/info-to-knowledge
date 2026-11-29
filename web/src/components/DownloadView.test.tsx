@@ -69,6 +69,30 @@ describe("DownloadView", () => {
     expect(onMessage).toHaveBeenCalledWith("Downloaded 2 runs");
   });
 
+  it("chooses the runs made from one file type by name, never only by knowing the from- tags", async () => {
+    serve();
+    const runs = [makeRun({ name: "Gateway-review", has_document: true, tags: ["from-video"] }),
+      makeRun({ name: "Jonas-call", has_document: true, tags: ["from-audio"] }),
+      makeRun({ name: "AcmeSync-spec", has_document: true, tags: ["from-pdf"] })];
+    render(<DownloadView runs={runs} onBack={() => {}} onMessage={() => {}} />);
+    const types = await screen.findByRole("radiogroup", { name: "file type" });
+    // only the types some run is made from
+    expect(within(types).queryByRole("radio", { name: /Slides/ })).not.toBeInTheDocument();
+    await userEvent.click(within(types).getByRole("radio", { name: "PDF (1)" }));
+    expect(screen.getByText("1 run with a document made from PDF")).toBeInTheDocument();
+    expect(screen.queryByText("Gateway-review")).not.toBeInTheDocument();
+    await userEvent.click(within(types).getByRole("radio", { name: "All (3)" }));
+    expect(screen.getByText("Gateway-review")).toBeInTheDocument();
+  });
+
+  it("shows no file type choice when every run is of one type", async () => {
+    serve();
+    render(<DownloadView runs={[makeRun({ name: "Gateway-review", has_document: true, tags: ["from-video"] })]}
+      onBack={() => {}} onMessage={() => {}} />);
+    expect(await screen.findByText("1 run with a document")).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "file type" })).not.toBeInTheDocument();
+  });
+
   it("names a run left out and says why a download failed", async () => {
     let answer: Response = new Response("zip", { headers: { "X-Skipped-Runs": "Jonas-call" } });
     serve(() => answer);

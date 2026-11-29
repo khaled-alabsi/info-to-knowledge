@@ -1589,6 +1589,9 @@ summary.provider-set-head::-webkit-details-marker, summary.server-card-head::-we
 /* the Manager tools' actions keep the card's edge, as their lists do */
 .manager-tool > .toolbar { padding-left: 0; }
 .manager-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+/* the Download's file types: one row of buttons that wraps on a phone instead of the segmented control's three columns */
+.segmented.file-types { display: flex; flex-wrap: wrap; gap: 2px; width: fit-content; max-width: 100%; box-sizing: border-box; }
+.segmented.file-types button { white-space: nowrap; padding: 5px 10px; }
 .manager-tags { align-items: center; }
 .manager-tags .pill.tag { font-size: 12px; }
 /* the all-tags window's chips, wrapped and scrolled inside it */

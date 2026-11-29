@@ -65,6 +65,20 @@ test("Download lists the runs with a document and narrows them by tag", async ({
   await expect(page.getByRole("checkbox", { name: /acmesync-retro/ })).toHaveCount(0);
 });
 
+for (const size of SCREEN_WIDTHS) {
+  test(`Download chooses the runs of one file type by name, on a ${size.width} px screen`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openTool(page, "Download");
+    const types = page.getByRole("radiogroup", { name: "file type" });
+    await expectInsideScreen(page, types);
+    await types.getByRole("radio", { name: "PDF (1)" }).click();
+    await expect(page.getByText("1 run with a document made from PDF")).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /gateway-review/ })).toHaveCount(0);
+    await types.getByRole("radio", { name: "All (2)" }).click();
+    await expect(page.getByText("2 runs with a document")).toBeVisible();
+  });
+}
+
 test("Download saves the ticked runs as one zip", async ({ page, api }) => {
   await openTool(page, "Download");
 

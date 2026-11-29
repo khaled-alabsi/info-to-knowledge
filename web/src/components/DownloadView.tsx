@@ -7,6 +7,16 @@ import Icon from "./Icon";
 import SearchBox from "./SearchBox";
 import { TagInput } from "./TagInput";
 
+// The kinds of file a run is made from, by the format tag every run carries: chosen by name above the list, since a
+// filter by the `from-video` tag is one only a person who knows the tags finds (the owner)
+const FILE_TYPES = [
+  { tag: "from-video", label: "Video" },
+  { tag: "from-audio", label: "Audio" },
+  { tag: "from-pdf", label: "PDF" },
+  { tag: "from-office", label: "Word or ODT" },
+  { tag: "from-ppt", label: "Slides" },
+];
+
 // The Manager tab's Download, in the detail view: the runs with a finished document, filtered by their tags (a run shown
 // has every chosen tag), ticked, and what of each to take; one zip of them all.
 export default function DownloadView({ runs, onBack, onMessage }: { runs: RunSummary[]; onBack: () => void;
@@ -19,6 +29,8 @@ export default function DownloadView({ runs, onBack, onMessage }: { runs: RunSum
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [isBusy, setIsBusy] = useState(false);
   const [isTagListOpen, setIsTagListOpen] = useState(false);
+  // the file type chosen, by its format tag; "" for every type
+  const [fileType, setFileType] = useState("");
   useEffect(() => {
     fetchJson<DownloadPart[]>("/download/parts").then((answer) => {
       setParts(answer);
@@ -28,8 +40,13 @@ export default function DownloadView({ runs, onBack, onMessage }: { runs: RunSum
 
   const withDocument = runs.filter((run) => run.has_document);
   const tags = [...new Set(withDocument.flatMap((run) => run.tags))].sort((a, b) => a.localeCompare(b));
-  // A run is shown when it has every tag chosen (no tag chosen shows them all) and the search finds it
-  const shown = withDocument.filter((run) => [...tagFilter].every((tag) => run.tags.includes(tag)) && isRunFound(run, search));
+  // only the types some run is made from, each with its count; no choice when every run is of one type
+  const fileTypes = FILE_TYPES.map((type) => ({ ...type, count: withDocument.filter((run) => run.tags.includes(type.tag)).length }))
+    .filter((type) => type.count > 0);
+  // A run is shown when it is of the chosen type, has every tag chosen (no tag chosen shows them all) and the search
+  // finds it
+  const shown = withDocument.filter((run) => (!fileType || run.tags.includes(fileType))
+    && [...tagFilter].every((tag) => run.tags.includes(tag)) && isRunFound(run, search));
   const chosen = shown.filter((run) => ticked.has(buildRunPath(run)));
 
   const download = async () => {
@@ -64,6 +81,14 @@ export default function DownloadView({ runs, onBack, onMessage }: { runs: RunSum
           </label>
         ))}
       </fieldset>}
+      {fileTypes.length > 1 && (
+        <div className="segmented file-types" role="radiogroup" aria-label="file type">
+          {[{ tag: "", label: "All", count: withDocument.length }, ...fileTypes].map((type) => (
+            <button key={type.tag} role="radio" aria-checked={fileType === type.tag} className={fileType === type.tag ? "on" : ""}
+              onClick={() => setFileType(type.tag)}>{type.label} ({type.count})</button>
+          ))}
+        </div>
+      )}
       <SearchBox label="find a run" placeholder="find a run by name or topic" value={search} onChange={setSearch} />
       {/* a box suggesting the runs' tags as they are typed, the chosen ones as chips before it: every tag as a chip
           filled the view (the owner: "there are too many tags") */}
@@ -110,7 +135,7 @@ export default function DownloadView({ runs, onBack, onMessage }: { runs: RunSum
       <label className="manager-check all">
         <input type="checkbox" aria-label="tick every run shown" checked={shown.length > 0 && chosen.length === shown.length}
           onChange={(event) => setTicked(event.target.checked ? new Set(shown.map(buildRunPath)) : new Set())} />
-        {shown.length} run{shown.length === 1 ? "" : "s"} with a document{tagFilter.size ? " and every chosen tag" : ""}
+        {shown.length} run{shown.length === 1 ? "" : "s"} with a document{fileType ? ` made from ${FILE_TYPES.find((type) => type.tag === fileType)?.label ?? fileType}` : ""}{tagFilter.size ? " and every chosen tag" : ""}
       </label>
       <ul className="manager-runs">
         {shown.map((run) => (
