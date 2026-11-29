@@ -586,6 +586,9 @@ def _submit(session: WriteConversationState,
     for job_kind, slug, answer in answers:
         report = _write_and_judge_keeping_passed(ctx, spec, job_kind, slug, answer, reply)
         findings += [{"code": finding.code, "detail": finding.detail, "fix": finding.fix} for finding in report.findings]
+        # A note never refuses the answer; it is said on the console, as phase 3's accepted frames' notes are
+        if report.notes:
+            ctx.log.warning(f"  {slug}: noted: {finding_text_utils.render_warnings_for_console(report.notes)}")
     if tool.job_kind == "final" and not findings:
         _add_worker_tags(ctx, parsed.get("tags") or [])
 

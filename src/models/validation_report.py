@@ -57,9 +57,10 @@ class ValidationReport:
 
     def merge(self,
               other: "ValidationReport") -> None:
-        """The findings and the checks of `other` added to this report's; its notes are not."""
+        """The findings, the notes and the checks of `other` added to this report's."""
 
         self.findings += other.findings
+        self.notes += other.notes
         self.checks_run += other.checks_run
 
     def note(self,

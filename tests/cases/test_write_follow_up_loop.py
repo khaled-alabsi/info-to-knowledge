@@ -321,6 +321,31 @@ def _capture_lines(session: WriteConversationState) -> _Lines:
     return lines
 
 
+def test_an_accepted_answer_s_notes_are_printed_on_the_console_defect():
+    # A section's image report merged into its chapter's kept findings only, and nothing printed an accepted answer's
+    # notes, so the console note a placed cut's marked edge gets never showed (DEFECTS 746)
+    from models.validation_report import ValidationReport
+    from services import validation_service
+
+    part = ValidationReport(subject="heading-001-1")
+    part.note("DOCUMENT_IMAGE_TEXT_CUT_OFF", "heading-001-1: the left edge of cut-001 crosses marks; placed as it is")
+    merged = ValidationReport(subject="executive-summary-draft")
+    merged.merge(part)
+    harness.check("a merge keeps the other report's notes", [note.code for note in merged.notes] == ["DOCUMENT_IMAGE_TEXT_CUT_OFF"],
+                  str(merged.notes))
+    session = _build_session(fakes.tool_call("submit_executive_summary_draft", **GOOD))
+    lines = _capture_lines(session)
+    original = validation_service.validate_or_report_crash
+    validation_service.validate_or_report_crash = lambda ctx, request: merged
+    try:
+        outcome = write_conversation_service.run_follow_up(session, DRAFT)
+    finally:
+        validation_service.validate_or_report_crash = original
+    harness.check("the answer is accepted", outcome.is_accepted, str(outcome))
+    harness.check("its note is on the console", any("cut-001 crosses marks" in line for line in lines.lines),
+                  "\n".join(lines.lines))
+
+
 def test_a_follow_up_names_itself_once_when_it_starts():
     """The owner's rule: a unit prints its name when it starts and its outcome under it, never a second label."""
 
