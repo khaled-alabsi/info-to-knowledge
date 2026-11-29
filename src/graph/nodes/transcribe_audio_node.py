@@ -270,7 +270,7 @@ def _build_transcript_with_speakers(ctx: RunContext,
                                     transcript: dict,
                                     audio_parts: list[tuple[Path, float]]) -> dict:
     """The transcript with a speaker on every segment and word, and a `diarization` record saying how it went: `off`,
-    `unavailable` or `failed` keep Whisper's segments as they were."""
+    `skipped` (nothing to place speakers on), `unavailable` or `failed` keep Whisper's segments as they were."""
 
     settings = app_config.settings.audio.diarization
     why_not = _find_why_no_diarization(ctx)
@@ -280,8 +280,11 @@ def _build_transcript_with_speakers(ctx: RunContext,
             ctx.log.info(f"phase {PHASE_NUMBER}: no speakers told apart: {why_not}")
 
         return {**transcript, "diarization": {"status": "off"}}
+    # Nothing to place speakers on is its own state: "done" with no speakers read as a model that found none
     if not audio_parts or not transcript["segments"]:
-        return {**transcript, "diarization": {"status": "done", "model": settings.model, "speakers": []}}
+        reason = "the recording has no audio" if not audio_parts else "Whisper heard no speech"
+
+        return {**transcript, "diarization": {"status": "skipped", "model": settings.model, "reason": reason}}
     # A run's window starts later than the meeting: its audio is diarized from the window's start, never after an hour
     # of silence put before it, and its turns moved back onto the meeting clock
     start_s = min(offset_s for _, offset_s in audio_parts)

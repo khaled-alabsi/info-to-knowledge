@@ -240,6 +240,19 @@ def test_phase_1_with_diarization_on_writes_a_speaker_on_every_segment():
                   and written["diarization"]["speakers"] == ["Speaker A", "Speaker B"], str(written["diarization"]))
 
 
+def test_a_recording_with_no_audio_records_its_diarization_skipped_never_done_defect():
+    # A video with no sound, diarization on, was recorded "done" with no speakers, though pyannote never ran (DEFECTS 747)
+    # Now its record says "skipped" and why, and the speakers stage closes with that word
+    ctx = _load_run_context(media_fixtures.build_clip(is_with_audio=False))
+    asked = []
+    _run_node(ctx, lambda settings, device: asked.append(device) or _FakePipeline([]))
+    written = phase_file_service.read_phase_file(ctx.paths, TRANSCRIBE)
+    harness.check("the file says skipped, with its reason",
+                  written["diarization"]["status"] == "skipped" and written["diarization"].get("reason"),
+                  str(written["diarization"]))
+    harness.check("and the model was never asked", asked == [], str(asked))
+
+
 def _raise_unavailable(settings, device):
     raise DiarizationUnavailable("not installed here")
 
