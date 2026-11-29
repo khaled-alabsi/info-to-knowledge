@@ -26,9 +26,8 @@ __all__ = ["DROPPED_BY", "VECTOR_PARTS", "read_vectors", "list_alike_groups_acro
 DROPPED_BY = "similarity"
 # The parts each frame's vector holds, each scaled to length 1: the whole frame and its four quarters
 VECTOR_PARTS = 5
-# The kept frames before a frame whose lines count as shown, as the repeat-copy step looks back
-# (frame_redundancy_service._RETURN_LOOK_BACK, measured there)
-LOOK_BACK = 12
+# The kept frames before a frame whose lines count as shown: the repeat-copy step's own look-back, measured there
+LOOK_BACK = frame_redundancy_service.RETURN_LOOK_BACK
 
 
 def read_vectors(path: Path) -> dict[str, numpy.ndarray]:

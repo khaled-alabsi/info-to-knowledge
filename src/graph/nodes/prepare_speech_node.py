@@ -52,18 +52,18 @@ from utils import chain_response_utils
 from utils import speech_markdown_utils
 from validators import speech_validator
 
-PHASE = "frames_preparing"
+PHASE = output_contract.FRAMES_PREPARING_PHASE
 PHASE_NUMBER = output_contract.PHASE_NUMBERS[PHASE]
 FRAMES_PROCESSING_PHASE = app_config.FRAMES_PROCESSING_PHASE
 KIND = "speech_structuring"
 SLUG = output_contract.SPEECH_SLUG
-# Which validator judges the empty frame list. NOT the phase: see `services/validation_service.py`.
-FRAMES_PREPARING_KIND = "frames_preparing"
+# Which validator judges the empty frame list, the video node's: NOT the phase (`services/validation_service.py`)
+FRAMES_PREPARING_KIND = prepare_frames_node.FRAMES_PREPARING_KIND
 
 
 def _build_phase_result(status: str,
                         closed: dict[str, str] | None = None) -> dict:
-    """The node's answer to the graph: phase 2's status, the later phases this end closed, and no frame queued."""
+    """The node's result for the graph: phase 2's status, the later phases this end closed, and no frame queued."""
 
     return {"phases": {PHASE: status, **(closed or {})}, "queue": []}
 
@@ -79,23 +79,35 @@ def _mark_phase_and_empty_queue(ctx: RunContext,
     return _build_phase_result(status, closed)
 
 
-def _is_profile_settled_before_call(ctx: RunContext,
-                                is_dry_run: bool) -> bool:
-    """Whether the run's profile is settled before the call, so the call need not pick it: the person or a conversion
-    chose one, or a tag of the run names one, which is written then (a dry run writes nothing)."""
+def _find_settled_profile(ctx: RunContext) -> tuple[str, str, bool] | None:
+    """The run's profile when it is settled before the call, so the call need not pick it, as `(profile, chosen by,
+    whether it is still to be written)`: one the person or a conversion chose (already recorded), or one a tag of the
+    run names (to be written); None when the call picks it. Reads only."""
 
     folder = ctx.paths.output_root
     recorded = ingesting_profile_service.read_profile(folder)
     if recorded and recorded["chosenBy"] in ingesting_profile_vocabulary.FIXED_CHOOSERS:
-        ctx.log.info(f"phase {PHASE_NUMBER}: ingesting profile {recorded['profile']}, chosen by {recorded['chosenBy']}")
-
-        return True
+        return recorded["profile"], recorded["chosenBy"], False
     picked = ingesting_profile_service.find_profile_in_tags(run_tags_service.read_tags(folder))
-    if picked is None:
+
+    return None if picked is None else (picked, "tag", True)
+
+
+def _record_settled_profile(ctx: RunContext,
+                            is_dry_run: bool) -> bool:
+    """Whether the run's profile is settled before the call; a profile a tag names is written now (a dry run writes
+    nothing)."""
+
+    settled = _find_settled_profile(ctx)
+    if settled is None:
         return False
-    if not is_dry_run:
-        ingesting_profile_service.write_profile(folder, picked, "tag")
-    ctx.log.info(f"phase {PHASE_NUMBER}: ingesting profile {picked}, from the run's tags")
+    profile, chosen_by, is_to_write = settled
+    if is_to_write and not is_dry_run:
+        ingesting_profile_service.write_profile(folder=ctx.paths.output_root,
+                                                name=profile,
+                                                chosen_by=chosen_by)
+    source = "from the run's tags" if is_to_write else f"chosen by {chosen_by}"
+    ctx.log.info(f"phase {PHASE_NUMBER}: ingesting profile {profile}, {source}")
 
     return True
 
@@ -192,12 +204,12 @@ def _run_speech_call(ctx: RunContext,
     return outcome.is_accepted
 
 
-def _take_earlier_answer(ctx: RunContext,
-                         lines: list[dict],
-                         is_profile_asked: bool) -> bool:
+def _take_earlier_paragraphs(ctx: RunContext,
+                             lines: list[dict],
+                             is_profile_asked: bool) -> bool:
     """Whether an earlier attempt's paragraphs, newest first, pass the checks as they are now: written and taken, with
-    no call. A resume asked again after its checks were mended, and the call, told the last refusal, summarised the
-    speech; the answer before it passed the mended checks."""
+    no call. A resume asked again after its checks were mended, and the call, told the last rejection, summarised the
+    speech; the attempt before it passed the mended checks."""
 
     snapshots = sorted(ctx.paths.output_root.glob(f"logs/*/{PHASE}/{SLUG}/{attempt_log_service.ATTEMPT_DIR_GLOB}/output-snapshot/"
                                                   f"{output_contract.SPEECH_FILE}"),
@@ -283,7 +295,7 @@ def prepare_speech_node(state: RunState,
 
     # STEP 2: the profile, by the program when a tag names one; else the call picks it
     ctx.log.info("")
-    is_profile_asked = not _is_profile_settled_before_call(ctx, is_dry_run)
+    is_profile_asked = not _record_settled_profile(ctx, is_dry_run)
 
     # STEP 2b: a takeaway run's phase 4 reads the transcript lines itself, so the speech is not structured: no call, the
     # frame list written empty and phase 3 closed
@@ -331,7 +343,7 @@ def prepare_speech_node(state: RunState,
     # STEP 4: an earlier attempt's paragraphs that pass the checks as they are now, or one call per attempt, up to
     # `budgets.maxAttempts`; paragraphs not accepted block the phase
     handles = performance_log_service.start_unit(ctx, PHASE, None)
-    if not (_take_earlier_answer(ctx, lines, is_profile_asked) or _run_speech_call(ctx, inputs)):
+    if not (_take_earlier_paragraphs(ctx, lines, is_profile_asked) or _run_speech_call(ctx, inputs)):
         return _mark_phase_and_empty_queue(ctx, "blocked", handles)
     speech = speech_file_service.read_speech(ctx.paths) or {"paragraphs": []}
     ctx.log.info(f"phase {PHASE_NUMBER}: {len(speech['paragraphs'])} paragraph(s) from {len(lines)} line(s), "

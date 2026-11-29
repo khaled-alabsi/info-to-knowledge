@@ -49,7 +49,9 @@ def describe_transcript_span(lines: list[dict[str, Any]]) -> dict[str, Any]:
     """The fields a request's header gives about its transcript lines: the length as a clock, the count, and the first and
     last line ids (`S0001` for both when there is no line)."""
 
-    return {"LENGTH": clock_utils.render_clock(float(lines[-1]["end"]) if lines else 0.0),
+    last_end_s = float(lines[-1]["end"]) if lines else 0.0
+
+    return {"LENGTH": clock_utils.render_clock(last_end_s),
             "COUNT": len(lines),
             "FIRST": lines[0]["id"] if lines else "S0001",
             "LAST": lines[-1]["id"] if lines else "S0001"}
@@ -116,8 +118,10 @@ def close_paragraph_spans(parsed: dict[str, Any],
     starts = [order.get(paragraph.get("first")) for paragraph in paragraphs]
     if not lines or not paragraphs or None in starts or starts != sorted(set(starts)):
         return parsed
+    # Each paragraph ends on the line before the next one starts; the last on the transcript's last line
+    ends = [next_start - 1 for next_start in starts[1:]] + [len(lines) - 1]
     closed = []
-    for paragraph, start, end in zip(paragraphs, starts, [start - 1 for start in starts[1:]] + [len(lines) - 1]):
+    for paragraph, start, end in zip(paragraphs, starts, ends):
         written = order.get(paragraph.get("last"))
         if written is None or written == end or _compute_misfit(paragraph, lines, start, end) <= (
                 _compute_misfit(paragraph, lines, start, written) + _FIT_TOLERANCE):
@@ -215,7 +219,7 @@ def list_paragraph_spans(paragraphs: list[dict[str, Any]],
 
 
 def build_settled_paragraphs(parsed: dict[str, Any],
-                      lines: list[dict[str, Any]]) -> dict[str, Any]:
+                             lines: list[dict[str, Any]]) -> dict[str, Any]:
     """An answer's paragraphs as the program writes them: each ending where the next begins when its text fits, then
     each inside one speaker turn named by that turn's speaker."""
 

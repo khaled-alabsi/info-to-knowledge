@@ -43,7 +43,7 @@ from validators import frame_redundancy_validator
 
 __all__ = ["filter_frames", "judge_calls", "build_judging_spec", "list_call_positions", "map_call_of_frames", "set_model_factory", "MODEL_FACTORY", "DROPPED_BY",
            "MAX_HOLDER_CHANGE", "build_filter_model", "list_repeat_copies",
-           "REPEAT_COPY_DROPPED_BY", "is_nothing_new", "list_new_numbers"]
+           "REPEAT_COPY_DROPPED_BY", "RETURN_LOOK_BACK", "is_nothing_new", "list_new_numbers"]
 
 DROPPED_BY = "redundancy"
 # the phase its calls are counted under in the run's call metrics
@@ -224,7 +224,7 @@ _RETURN_LINE_SAME = 0.8
 _RETURN_LINE_MIN_CHARS = 4
 # The kept frames before a return whose lines count as shown, beside its first showing: a terminal scrolled back shows
 # lines several earlier frames printed (measured on six replayed runs)
-_RETURN_LOOK_BACK = 12
+RETURN_LOOK_BACK = 12
 # Read about this wide, the stored frame enlarged by a whole factor: small type read at 640 lost its letters
 _LINE_READ_WIDTH = 1500
 
@@ -313,7 +313,7 @@ def list_repeat_copies(kept: list[dict],
                        settings: FrameSettings) -> list[dict]:
     """The kept frames the capture marked a return to an earlier kept frame (`repeatOf`) that add nothing to it, each
     with that frame as its `coveredBy`: Apple's recognizer reads no line on it that its first showing or the
-    `_RETURN_LOOK_BACK` kept frames before it show, and it shows marks on at most `MAX_ADDED_BLOCKS` blocks its first
+    `RETURN_LOOK_BACK` kept frames before it show, and it shows marks on at most `MAX_ADDED_BLOCKS` blocks its first
     showing leaves blank. Where Apple's recognizer does not run, Tesseract's words stand in: every word on it stands on
     the first showing but for `frames.redundancyMaxMissingWords`, of at least `frames.redundancyMinWords` words.
     The capture marks a return only when its picture matches, so the picture's size is not compared again (a return in
@@ -329,7 +329,7 @@ def list_repeat_copies(kept: list[dict],
         # re-take adds nothing by design, and dropped here it gave all its speech back to the frame before (DEFECTS 665)
         if original is None or item.get("isHeldRetake"):
             continue
-        earlier = [original, *kept[max(0, index - _RETURN_LOOK_BACK):index]]
+        earlier = [original, *kept[max(0, index - RETURN_LOOK_BACK):index]]
         if is_nothing_new(item=item, earlier=earlier, frames_dir=frames_dir, read=read, settings=settings):
             copies.append({**item, "coveredBy": [original["slug"]]})
 

@@ -11,7 +11,11 @@ timestamp, and its two slices of the transcript.
 
 The stages, in order, each behind its own switch: the extraction's own rules; the frame classifier's tags, people,
 text or other, a frame tagged people (no knowledge on it) dropped (`frames.isKnowledgeFilterOn`,
-`services/knowledge_filter_service.py`); the board stage (`frames.isBoardStageOn`, `services/board_frame_service.py`);
+`services/knowledge_filter_service.py`), with the cut-aways (the speaker between two showings of one screen) dropped
+behind the same switch; then, with no switch of their own, the frames after the talk's last words and before its
+first, the empty screens, the build steps that replaced the text before them (kept, no longer steps), the empty build
+steps, the build starts passed through, the moved copies and the repeat copies; the board stage (`frames.isBoardStageOn`,
+`services/board_frame_service.py`);
 the redundancy filter, which drops the frames another kept frame holds whole (`frames.isRedundancyFilterOn`,
 `services/frame_redundancy_service.py`); the similarity recheck of frames that look alike and no call showed together
 (`frames.isSimilarityRecheckOn`, `services/frame_similarity_service.py`); and the text-only mark
@@ -259,7 +263,7 @@ def _drop_cut_aways(kept: list[dict],
 
 
 def _drop_replacing_step_marks(kept: list[dict],
-                            frames_dir: Path) -> tuple[list[dict], list[str]]:
+                               frames_dir: Path) -> tuple[list[dict], list[str]]:
     """The kept frames with every build step that replaced the text of the frame before it made a screen of its own,
     the later steps of its build made steps of it, and those frames' slugs (DEFECTS 326): a quote shown in place of a
     slide's question was marked its step, and its notes said the quote was added below the question."""

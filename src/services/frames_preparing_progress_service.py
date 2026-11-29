@@ -111,8 +111,8 @@ def start_stage(run_dir: Path,
 
 
 def mark_stage_failed(run_dir: Path,
-               name: str,
-               file_name: str = PROGRESS_FILE) -> None:
+                      name: str,
+                      file_name: str = PROGRESS_FILE) -> None:
     """Stage `name` stopped by a failure: its clock ends here, so no reader counts it as still running."""
 
     _update_stage(run_dir, file_name, name, status="failed", endedAtS=CLOCK())
