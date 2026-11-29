@@ -137,3 +137,18 @@ def test_a_sentence_with_no_punctuation_ends_at_the_next_pause_of_the_speech_def
                   repr(slices[0]["current"]))
     harness.check("the next frame starts after the pause", slices[1]["current"] == "which fills the whole disk",
                   repr(slices[1]["current"]))
+
+
+def test_a_pause_is_found_when_the_segment_s_first_word_starts_after_the_segment_defect():
+    # The pause was a segment's start, compared exactly with a word's start: a segment whose first word starts a moment
+    # after it (its first words dropped as unheard) matched no pause, and the frame stopped mid-sentence (DEFECTS 751)
+    late = _build_segment(9.0, 14.0, "which fills the whole disk")
+    late["words"] = [{**word, "start": word["start"] + 0.12} for word in late["words"]]
+    segments = [_build_segment(0.0, 6.0, "Jonas opens the Gateway console and then tries to install"),
+                _build_segment(6.0, 9.0, "a new AcmeSync package"),
+                late]
+    slices = transcript_slice_utils.build_frame_slices(segments, [0.0, 7.0], 14.0, None)
+    harness.check("the first frame keeps its words up to the pause", slices[0]["current"].endswith("AcmeSync package"),
+                  repr(slices[0]["current"]))
+    harness.check("the next frame starts after the pause", slices[1]["current"] == "which fills the whole disk",
+                  repr(slices[1]["current"]))

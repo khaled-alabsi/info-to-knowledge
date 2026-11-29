@@ -107,7 +107,9 @@ def build_frame_slices(segments: list[dict],
     timed_segments = [(float(segment["end"]), segment.get("speaker"), _list_timed_words(segment)) for segment in segments]
     words = sorted((word for _end, _speaker, timed in timed_segments for word in timed), key=lambda word: word[0])
     # Each frame's window starts where the one before it ended, so the windows still tile the video
-    pauses = {float(segment["start"]) for segment in segments}
+    # A pause is where a segment's first word starts, the number the words are compared with: a segment's own start
+    # lies before it when its first words were dropped as unheard
+    pauses = {timed[0][0] for _end, _speaker, timed in timed_segments if timed}
     starts = [0.0] + [_move_to_sentence_end(words, timestamp, pauses) for timestamp in timestamps[1:]]
     starts = [max(start, starts[index - 1]) if index else start for index, start in enumerate(starts)]
     slices = []
