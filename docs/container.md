@@ -66,6 +66,17 @@ podman compose up --build
 The container already looks for LM Studio and Ollama on your machine (see "The language model" below), so the settings
 file stays empty unless your model server is elsewhere.
 
+To start it again by itself after Windows restarts, save this line as `info-to-knowledge.cmd` in your Startup folder
+(press Win+R and open `shell:startup`), with your own path to the folder of `compose.yaml`:
+
+```bat
+cd /d "C:\path\to\info-to-knowledge" && podman machine start && podman compose up -d --no-build
+```
+
+At each login it starts Podman's machine and the container, then closes its window, and the page keeps answering at
+http://localhost:8765. Your model servers start by their own means: LM Studio's setting to run its server at login, or
+your `llama-server` lines (below) in the same file, each as `start "" /min llama-server ...` before the line above.
+
 The web page answers at http://localhost:8765. Without an account, anyone who reaches that port can upload, run and
 reset. Compose publishes the port on `127.0.0.1` only. Create an account before you open it to your network:
 
