@@ -143,10 +143,25 @@ def render_published_front_matter(paths: RunPaths) -> str:
     return document_name_utils.render_front_matter(request=request)
 
 
-def build_document_dir(paths: RunPaths) -> Path:
-    """R13: the published folder, `<name>/` in the run folder, named from phase 4's document (`paths.summary`) and the
-    recording's file name by `build_published_name`. Phase 4 publishes into it and phase 5 edits it."""
+def _find_published_dir(output_root: Path) -> Path | None:
+    """The folder phase 4 already published in the run folder (`<name>/<name>.md` beside its provenance), or None."""
 
+    for folder in sorted(output_root.iterdir()) if output_root.is_dir() else []:
+        if (folder / f"{folder.name}.md").is_file() and (folder / output_contract.DOCUMENT_PROVENANCE_FILE).is_file():
+            return folder
+
+    return None
+
+
+def build_document_dir(paths: RunPaths) -> Path:
+    """R13: the published folder, `<name>/` in the run folder: the one phase 4 already published, as it stands, else
+    named from phase 4's document (`paths.summary`) and the recording's file name by `build_published_name`. Phase 4
+    publishes into it and phase 5 edits it. Derived again after the run folder was renamed to its AI name, the name
+    lost its date and the published folder was not found: 42 renamed runs were left out of a download (DEFECTS 738)."""
+
+    published = _find_published_dir(paths.output_root)
+    if published is not None:
+        return published
     name = build_published_name(paths, paths.summary.read_text(encoding="utf-8"))
 
     return paths.output_root / name

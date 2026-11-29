@@ -57,6 +57,22 @@ def test_the_zip_holds_each_document_with_its_resources_and_names_the_runs_left_
     harness.check("a run with no published document is left out and named", skipped == ["Jonas-call"], str(skipped))
 
 
+def test_a_run_renamed_to_its_ai_name_still_downloads_its_document_defect():
+    # 62 runs ticked, 19 downloaded: a renamed run's published folder was looked for under a name derived from the new
+    # folder name, which has no date. Fix: the published folder phase 4 wrote is found as it stands.
+    root = Path(tempfile.mkdtemp()) / "output"
+    folder = _build_published_run(root, "Gateway-20240604_180402-Besprechung", "Gateway review")
+    renamed = folder.rename(root / "gateway-refund-rules")
+    paths = RunPaths(repository=renamed, module=renamed.name, output_root_override=renamed)
+    derived = document_folder_service.build_published_name(paths, paths.summary.read_text(encoding="utf-8"))
+    harness.check("the case: the name derived after the rename is not the published folder's",
+                  not (renamed / derived).is_dir(), derived)
+    data, skipped = batch_download_service.build_documents_zip([renamed])
+    names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+    harness.check("the renamed run is in the zip with its document", not skipped and any(n.endswith(".md") for n in names),
+                  f"{skipped} {names}")
+
+
 def test_a_run_with_several_versions_downloads_the_latest_the_original_or_all_as_asked():
     # The owner: the list's download gave one document per run with no word of which version; a run reshaped by phase 7
     # now lists its versions, and the zip holds the latest, the original or every version as asked
