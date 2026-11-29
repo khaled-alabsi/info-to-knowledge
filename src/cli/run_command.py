@@ -291,7 +291,8 @@ def _build_context(paths: RunPaths,
         ignore=ignore_list_service.load_ignore_list(),
         is_dry_run=is_dry_run,
         selected_slugs=list(selection.selected_slugs),
-        control_check=lambda: control_signal_service.check(run_dir, log),     # waits out a pause, so phase 3 holds between batches
+        control_check=lambda: control_signal_service.wait_out_pause_and_read_signal(run_dir=run_dir,  # phase 3 holds
+                                                                                     logger=log),     # between batches
         phase_windows=read_phase_windows(log, _is_fast_run(paths.output_root, is_audio)),
     )
 

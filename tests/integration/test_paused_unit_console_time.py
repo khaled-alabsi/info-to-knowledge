@@ -1,7 +1,7 @@
 """A unit of work paused by the owner between its start and its end (DEFECTS 334): release test 1's fix call of frames
 82 to 84 waited out a 54-minute pause and its console line read "58:16 (one frame takes 1165 s on average)". Made
 data through the real path: a run context, the run's real `control.json` written to pause, the check the run makes
-(`control_signal_service.check`, as `run_command` hands it to phase 3), and the unit's real console line; only the
+(`control_signal_service.wait_out_pause_and_read_signal`, as `run_command` hands it to phase 3), and the unit's real console line; only the
 clock is faked, so the test waits for nothing."""
 
 import time as real_time
@@ -30,7 +30,8 @@ def test_a_paused_fix_call_s_console_line_shows_its_work_not_the_pause_defect():
         sleep = staticmethod(lambda seconds: (clock.update(now=clock["now"] + 54 * 60.0),
                                               control_signal_service.clear(ctx.run_dir)))
 
-    ctx.control_check = lambda: control_signal_service.check(ctx.run_dir, ctx.log)
+    ctx.control_check = lambda: control_signal_service.wait_out_pause_and_read_signal(run_dir=ctx.run_dir,
+                                                                                    logger=ctx.log)
     saved = (performance_log_service.time, control_signal_service.time)
     performance_log_service.time = control_signal_service.time = FakeTime
     try:

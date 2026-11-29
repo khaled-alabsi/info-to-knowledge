@@ -32,17 +32,52 @@ def test_a_pause_is_waited_out_and_the_next_signal_returned():
     previous_sleep = control_signal_service.time.sleep
     control_signal_service.time.sleep = _clear_on_wait
     try:
-        signal = control_signal_service.check(run_dir)
+        signal = control_signal_service.wait_out_pause_and_read_signal(run_dir=run_dir)
     finally:
         control_signal_service.time.sleep = previous_sleep
     harness.check("the run waited while the pause stood, and went on once it was cleared",
                   len(waits) == 2 and signal is None, f"waits={waits} signal={signal}")
 
 
+def test_a_damaged_control_file_keeps_the_pause_and_is_named_on_the_console_defect():
+    # A paused run whose control.json was damaged (cut JSON) read it as "no signal", logged "resumed" and went on
+    # Now the pause stands while the file cannot be read, and the console names the file and what it held
+    run_dir = Path(tempfile.mkdtemp())
+    control_signal_service.request(run_dir, control_signal_service.PAUSE)
+    control_file = run_dir / control_signal_service.CONTROL_FILE
+    waits = []
+
+    def _damage_then_clear(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) == 1:
+            control_file.write_text('{"signal": "pause"', encoding="utf-8")
+        if len(waits) == 3:
+            control_signal_service.clear(run_dir)
+
+    logger = logging.getLogger("test-damaged-control")
+    lines = []
+    handler = logging.Handler()
+    handler.emit = lambda record: lines.append(record.getMessage())
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    previous_sleep = control_signal_service.time.sleep
+    control_signal_service.time.sleep = _damage_then_clear
+    try:
+        signal = control_signal_service.wait_out_pause_and_read_signal(run_dir=run_dir,
+                                                                       logger=logger)
+    finally:
+        control_signal_service.time.sleep = previous_sleep
+        logger.removeHandler(handler)
+    harness.check("the run kept waiting while the file could not be read, and went on once it was cleared",
+                  len(waits) == 3 and signal is None, f"waits={waits} signal={signal}")
+    harness.check("the console names the unreadable control file",
+                  any(str(control_file) in line and "cannot be read" in line for line in lines), str(lines))
+
+
 def test_the_run_s_control_check_is_the_one_that_waits_out_a_pause():
     source = RUN_COMMAND.read_text(encoding="utf-8")
-    harness.check("run_command hands the nodes control_signal_service.check, never a bare read of the signal",
-                  "control_check=lambda: control_signal_service.check(run_dir" in source
+    harness.check("run_command hands the nodes the call that waits out a pause, never a bare read of the signal",
+                  "control_check=lambda: control_signal_service.wait_out_pause_and_read_signal(run_dir" in source
                   and "control_check=lambda: control_signal_service.read_signal" not in source)
 
 
@@ -147,7 +182,8 @@ def test_the_page_reads_paused_only_once_the_run_holds_defect():
 
     control_signal_service.time.sleep = _look_then_clear
     try:
-        control_signal_service.check(run_dir, logger)
+        control_signal_service.wait_out_pause_and_read_signal(run_dir=run_dir,
+                                                              logger=logger)
     finally:
         control_signal_service.time.sleep = previous_sleep
         logger.removeHandler(handler)

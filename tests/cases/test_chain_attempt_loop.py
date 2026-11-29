@@ -230,7 +230,7 @@ def test_a_model_that_never_answers_blocks_the_item_and_writes_nothing():
     ctx, outcome = _run(fakes.scripted(fakes.says("I have written the record.")))
     harness.check("prose is never accepted as a record", outcome.is_accepted is False)
     harness.check("the budget was spent", outcome.attempts == MAX_ATTEMPTS, f"attempts={outcome.attempts}")
-    harness.check("the decision is exhausted", outcome.decision == "exhausted")
+    harness.check("the item is not accepted", outcome.is_accepted is False)
     harness.check("the findings name the cause",
                   {f["code"] for f in outcome.findings} == {"MODEL_NO_STRUCTURED_OUTPUT"}, str(outcome.findings))
     harness.check("no record was written", not _build_fixture_record_path(ctx.paths).exists())
@@ -248,7 +248,8 @@ def test_a_budget_already_spent_launches_nothing():
                                                                    max_attempts=MAX_ATTEMPTS)
     finally:
         _remove_fixture_kind(kind)
-    harness.check("a spent budget is reported as exhausted", outcome.decision == "exhausted")
+    harness.check("a spent budget is reported as not accepted", outcome.is_accepted is False)
+    harness.check("with the attempts already made", outcome.attempts == MAX_ATTEMPTS, f"attempts={outcome.attempts}")
     harness.check("with the last attempt's findings, so a blocked frame keeps its refusal", outcome.findings == [refusal],
                   str(outcome.findings))
     harness.check("and the model was never called", model.call_count == 0, f"calls={model.call_count}")

@@ -45,7 +45,7 @@ def test_the_page_s_stop_ends_a_phase_7_part_between_two_calls_and_a_resume_goes
         # the person presses Stop on the page while the part's first call runs
         if len(model.calls) == 1:
             control_signal_service.request(run_dir, control_signal_service.STOP, by="ui")
-        return control_signal_service.check(run_dir)
+        return control_signal_service.wait_out_pause_and_read_signal(run_dir=run_dir)
 
     try:
         request = BatchRunRequest(paths=paths,
@@ -71,7 +71,8 @@ def test_the_page_s_stop_ends_a_phase_7_part_between_two_calls_and_a_resume_goes
                                       number=1,
                                       model=resumed,
                                       log=logging.getLogger("test"),
-                                      control_check=lambda: control_signal_service.check(run_dir))
+                                      control_check=lambda: control_signal_service.wait_out_pause_and_read_signal(
+                                          run_dir=run_dir))
     is_closed, _, _ = document_knowledge_service.run_batch(request=resumed_request)
     harness.check("a second start goes on from the saved turn and closes the part", is_closed
                   and document_reshaping_service.count_calls(resumed.calls[0]) == 1, str(resumed.calls))

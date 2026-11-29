@@ -10,13 +10,14 @@ Three signals, honoured at the points a run can wait or end:
 `drain` deliberately is NOT honoured between attempts: drain means "finish the current item", and a
 retry is part of finishing it. Between items is where drain lands.
 
-An unreadable or torn file is NO signal, never an exception. This file is written by another process
-while this one polls it, so a partial read is normal and must not end a run.
+Every writer replaces the file whole, so a reader never finds it half written. A file that cannot be read (damaged
+by hand) is no signal, never an exception; while a pause stands, it keeps the pause and the console names it.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from pathlib import Path
@@ -34,7 +35,8 @@ _POLL_S = 2.0
 # call paused for 54 minutes was logged at 58:16, "one frame takes 1165 s")
 _paused_s = 0.0
 
-__all__ = ["PAUSE", "DRAIN", "STOP", "HELD_LINE_END", "is_run_holding", "read_signal", "read_paused_seconds", "request", "clear", "check"]
+__all__ = ["PAUSE", "DRAIN", "STOP", "HELD_LINE_END", "is_run_holding", "read_signal", "read_paused_seconds", "request", "clear",
+           "wait_out_pause_and_read_signal"]
 
 
 def _build_signal_path(run_dir: Path) -> Path:
@@ -47,17 +49,31 @@ def read_paused_seconds() -> float:
     return _paused_s
 
 
-def read_signal(run_dir: Path) -> str | None:
-    path = _build_signal_path(run_dir)
-    if not path.is_file():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None                      # torn write, or gone since is_file(). Not a signal.
-    signal = data.get("signal") if isinstance(data, dict) else None
+def _read_signal_or_fault(run_dir: Path) -> tuple[str | None, str]:
+    """The signal the file asks for, and why the file could not be read ("" when it could, or is not there)."""
 
-    return signal if signal in _VALID else None
+    path = _build_signal_path(run_dir)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None, ""                  # no file, or removed by a clear: no signal
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        return None, f"{path} cannot be read ({error}); it holds {text[:80]!r}"
+    if not isinstance(data, dict):
+        return None, f"{path} cannot be read (it holds no object); it holds {text[:80]!r}"
+    signal = data.get("signal")
+
+    return (signal if signal in _VALID else None), ""
+
+
+def read_signal(run_dir: Path) -> str | None:
+    """The signal the run's control file asks for; none when there is no file or it cannot be read."""
+
+    signal, _ = _read_signal_or_fault(run_dir)
+
+    return signal
 
 
 def is_run_holding(run_dir: Path,
@@ -95,9 +111,8 @@ def clear(run_dir: Path) -> None:
     _build_signal_path(run_dir).unlink(missing_ok=True)
 
 
-def check(run_dir: Path,
-          logger=None,
-          label: str = '') -> str | None:
+def wait_out_pause_and_read_signal(run_dir: Path,
+                                   logger: logging.Logger | None = None) -> str | None:
     """Block while paused; return the signal that needs acting on."""
 
     # Returns `STOP` or `DRAIN` for the caller to act on, and `None` when there is nothing pending. A
@@ -108,12 +123,19 @@ def check(run_dir: Path,
         return signal
 
     if logger is not None:
-        logger.info(f"  paused{f' before {label}' if label else ''} {HELD_LINE_END}")
+        logger.info(f"  paused {HELD_LINE_END}")
     global _paused_s
     paused_at = time.monotonic()
+    named_fault = ""
     while True:
         time.sleep(_POLL_S)
-        signal = read_signal(run_dir)
+        signal, fault = _read_signal_or_fault(run_dir)
+        # A file damaged while paused lifts nothing: the pause stands until the file reads again or is removed
+        if fault:
+            if logger is not None and fault != named_fault:
+                logger.warning(f"  {fault}; the run stays paused")
+            named_fault = fault
+            continue
         if signal == PAUSE:
             continue
         _paused_s += time.monotonic() - paused_at

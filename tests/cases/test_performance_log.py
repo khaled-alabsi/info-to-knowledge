@@ -441,7 +441,7 @@ def test_a_unit_paused_between_its_start_and_its_end_counts_only_its_work_defect
         handles = performance_log_service.start_unit(ctx, "finalize", "outline-03")
         clock["now"] += 100.0
         control_signal_service.request(ctx.run_dir, control_signal_service.PAUSE)
-        control_signal_service.check(ctx.run_dir)
+        control_signal_service.wait_out_pause_and_read_signal(run_dir=ctx.run_dir)
         clock["now"] += 140.0
         performance_log_service.record_unit(ctx, handles, "part", "accepted", [])
     finally:

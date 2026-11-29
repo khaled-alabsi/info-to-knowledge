@@ -94,7 +94,7 @@ def _wait_out_pause() -> None:
 
     place = call_record_service.read_place()
     if place is not None:
-        control_signal_service.check(place["run_dir"])
+        control_signal_service.wait_out_pause_and_read_signal(run_dir=place["run_dir"])
         # the run's page says the run now waits on the model, not on its own work
         step = f" for {place['slug']}" if place.get("slug") else ""
         run_activity_service.write_activity(place["run_dir"], f"waiting for the model's answer{step}")

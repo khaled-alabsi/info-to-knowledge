@@ -73,4 +73,3 @@ class JobRetryOutcome:
     attempts: int
     findings: list[dict] = field(default_factory=list)
     summary: str = ""
-    decision: str = "exhausted"
