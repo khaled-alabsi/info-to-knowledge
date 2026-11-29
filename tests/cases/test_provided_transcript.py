@@ -92,6 +92,20 @@ def test_in_a_folder_of_several_recordings_only_a_transcript_named_after_one_bel
                   provided_transcript_service.find_provided_transcript(folder / "beta.mp4") == folder / "beta-en-US.vtt")
 
 
+def test_two_transcripts_that_fit_a_recording_equally_give_none_never_the_first_by_name_defect():
+    # `meeting.mp4` beside `meeting.de.vtt` and `meeting.en.vtt` was compared with the German file, the first by name
+    # (DEFECTS 749). Now a transcript belongs to a recording only when exactly one fits; an exact name still wins
+    folder = _make_folder("meeting.mp4", "meeting.de.vtt", "meeting.en.vtt")
+    found = provided_transcript_service.find_provided_transcript(folder / "meeting.mp4")
+    harness.check("two prefix matches give none", found is None, str(found))
+    folder = _make_folder("meeting.mp4", "meeting.vtt", "meeting.en.vtt")
+    found = provided_transcript_service.find_provided_transcript(folder / "meeting.mp4")
+    harness.check("an exact name wins over a prefix match", found == folder / "meeting.vtt", str(found))
+    folder = _make_folder("meeting-recording.mp4", "one.vtt", "two.vtt")
+    found = provided_transcript_service.find_provided_transcript(folder / "meeting-recording.mp4")
+    harness.check("two unnamed transcripts beside the only recording give none", found is None, str(found))
+
+
 def test_the_record_holds_the_file_its_size_its_agreement_and_its_speakers():
     folder = _make_folder("meeting.mp4", "meeting.vtt")
     segments = [{"start": cue["start"], "end": cue["end"], "text": cue["text"]}

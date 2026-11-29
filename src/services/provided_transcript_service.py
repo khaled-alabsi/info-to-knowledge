@@ -22,8 +22,8 @@ def _is_listed_file(path: Path,
 
 
 def find_provided_transcript(video_path: Path) -> Path | None:
-    """The transcript that belongs to `video_path`, or None. For a meeting recorded in parts (a folder), the one
-    transcript file inside the folder, when there is exactly one: it covers the whole meeting."""
+    """The transcript that belongs to `video_path`, or None when none or several fit. For a meeting recorded in parts
+    (a folder), the one transcript file inside the folder, when there is exactly one: it covers the whole meeting."""
 
     if video_path.is_dir():
         inside = sorted(path for path in video_path.iterdir() if _is_listed_file(path, TRANSCRIPT_SUFFIXES))
@@ -37,10 +37,13 @@ def find_provided_transcript(video_path: Path) -> Path | None:
     named = [path for path in transcripts if path.stem.startswith(video_path.stem)
              and not any(path.stem.startswith(stem) for stem in longer)]
     exact = [path for path in named if path.stem == video_path.stem]
-    if named:
-        return (exact or named)[0]
+    # Only one that fits belongs to it, as in a folder of parts: of `call.de.vtt` and `call.en.vtt`, the first by name
+    # was compared with the speech, though the other may be its language
+    fitting = exact or named
+    if fitting:
+        return fitting[0] if len(fitting) == 1 else None
 
-    return transcripts[0] if transcripts and videos == [video_path] else None
+    return transcripts[0] if len(transcripts) == 1 and videos == [video_path] else None
 
 
 def describe_provided_transcript(video_path: Path,
