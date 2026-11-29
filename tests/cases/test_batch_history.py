@@ -110,3 +110,13 @@ def test_a_fast_session_names_its_frames_and_its_step_defect():
     # session's slug names its frames, and its step is "frame notes".
     harness.check("fast-notes-000-004 is frames 0\u20134, frame notes",
                   batch_history_service._describe_slug("fast-notes-000-004") == ("0\u20134", "frame notes"))
+
+
+def test_a_blocked_fix_and_a_fix_that_added_nothing_but_refused_some_read_plainly_defect():
+    # The defect: the table showed "second pass blocked" and "nothing to change, 1 dropped" as phase 3 recorded them.
+    # The fix: both read as the other results do, a blocked step as the run stopping and the dropped additions counted.
+    for recorded, shown in (("second pass blocked", "rejected on every attempt: the run stopped there"),
+                            ("nothing to change, 1 dropped", "nothing to add; 1 addition refused by a check"),
+                            ("nothing to change, 2 dropped", "nothing to add; 2 additions refused by a check")):
+        described = batch_history_service._describe_status(step="fix from critique", status=recorded)
+        harness.check(f"{recorded!r} reads plainly", described == shown, described)

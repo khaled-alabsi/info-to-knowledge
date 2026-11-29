@@ -40,6 +40,9 @@ _OLD_CRITIQUE_RESULT = re.compile(r"^(\d+) rules? on (\d+) of (\d+) frames$")
 # The results the other steps record, as `process_frames_node` words them
 _READING_RESULT = re.compile(r"^(\d+) of (\d+) accepted$")
 _FIX_RESULT = re.compile(r"^(\d+) of (\d+) frames gained notes(?:, (\d+) dropped)?$")
+_FIX_NOTHING_ADDED_RESULT = re.compile(r"^nothing to change(?:, (\d+) dropped)?$")
+# The words phase 3 records for a step refused on every attempt
+_BLOCKED_RESULTS = ("blocked", "critique blocked", "second pass blocked")
 _OPEN_QUESTIONS_RESULT = re.compile(r"^(\d+) found$")
 _ANSWERS_RESULT = re.compile(r"^(\d+) answered, (\d+) stay open$")
 # The frames a reading result names as refused: `(frame 5)`, `(frames 5, 7)`
@@ -117,7 +120,7 @@ def _describe_status(step: str,
                      status: str) -> str:
     """A step's result as one plain sentence, whatever words the run recorded it in."""
 
-    if status in ("blocked", "critique blocked"):
+    if status in _BLOCKED_RESULTS:
         return "rejected on every attempt: the run stopped there"
     match = _OLD_CRITIQUE_RESULT.match(status)
     if match:
@@ -132,7 +135,11 @@ def _describe_status(step: str,
             text = f"notes added to {match.group(1)} of {match.group(2)} frames"
             refused = int(match.group(3) or 0)
             return text + (f"; {_format_count(refused, 'addition')} refused by a check" if refused else "")
-        return "nothing to add" if status == "nothing to change" else status
+        nothing_added = _FIX_NOTHING_ADDED_RESULT.match(status)
+        if nothing_added:
+            refused = int(nothing_added.group(1) or 0)
+            return "nothing to add" + (f"; {_format_count(refused, 'addition')} refused by a check" if refused else "")
+        return status
     if step == _OPEN_QUESTIONS:
         match = _OPEN_QUESTIONS_RESULT.match(status)
         if match:
