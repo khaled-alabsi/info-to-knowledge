@@ -17,6 +17,8 @@ from support import fixtures as fx
 from support import frame_batch_fixtures
 from support import harness
 
+from graph import graph_state
+from graph.nodes import process_frames_node
 from graph.nodes.retry_loop import attempt_request_builder
 from schemas import critique_record
 from services import frame_records_service
@@ -423,6 +425,23 @@ def test_a_pdf_s_lone_figure_is_criticised_as_a_batch_defect():
         frame_batch_fixtures.run_frames_processing(ctx, ["frame-000"], frames_per_call=_BATCH_SIZE)
     critiques = sorted(path.name for path in record_file_service.build_record_path(ctx.paths, "x").parent.glob("*critique*"))
     harness.check("the lone figure's batch is criticised", bool(critiques), str(critiques))
+
+
+def test_a_dry_run_of_a_pdf_s_lone_figure_renders_the_batch_prompt_the_real_call_sends_defect():
+    # Defect: the dry run chose the prompt by "more than one frame", so a PDF's lone figure, which the real call sends as
+    # a batch, was rendered as a single frame's prompt (DEFECTS 752). Fix: both branches decide by the same test
+    model = fakes.scripted(fakes.says("never asked"))
+    ctx = frame_batch_fixtures.load_run_context(model, count=1)
+    frames = phase_file_service.read_phase_file(ctx.paths, 2)
+    figures = [{**item, "medium": output_contract.PDF_FIGURE_MEDIUM} for item in frames["items"]]
+    phase_file_service.write_phase_file(ctx.paths, 2, {**frames, "medium": output_contract.PDF_TEXT_ONLY_MEDIUM,
+                                                       "items": figures})
+    state = {**graph_state.new_run_state(3, 3, is_dry_run=True), "queue": ["frame-000"]}
+    update = process_frames_node.process_frames_node(state, {"configurable": {"ctx": ctx}})
+    rendered = sorted(path.name for path in (ctx.run_dir / "dry-run" / "frames_processing").iterdir())
+    harness.check("the cursor advances and no model is called", update == {"cursor": 1} and model.call_count == 0,
+                  f"{update} calls={model.call_count}")
+    harness.check("the batch prompt is rendered, never the single frame's", rendered == ["frames-000-000"], str(rendered))
 
 
 def test_each_switch_off_skips_its_own_call():

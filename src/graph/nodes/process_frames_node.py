@@ -1598,13 +1598,18 @@ def process_frames_node(state: RunState,
 
     # STEP 4: the frames this call takes: this one, and with several frames per call the ones after it
     group = _list_group(ctx, queue, cursor, app_config.settings.resolve_frames_per_call())
+    # A PDF's figure alone is still a batch, so it gets its account and its critique and repair: asked alone, a PDF of
+    # one figure had none, and a figure's misread stood (DEFECTS 489). The dry run decides the same way (DEFECTS 752)
+    is_lone_figure = (len(group) == 1 and app_config.settings.frames_processing.is_pdf_figure_critique_on
+                      and group[0]["slug"] in _list_figure_slugs(ctx))
+    is_one_frame = len(group) == 1 and not is_lone_figure
 
     # STEP 5: on a dry run, render what the model WOULD be sent, and advance without calling it
     if state.get("is_dry_run"):
-        if len(group) > 1:
-            kind, inputs = GROUP_KIND, _build_group_inputs(ctx, group)
-        else:
+        if is_one_frame:
             kind, inputs = FRAMES_PROCESSING_KIND, _build_inputs(ctx, slug, item, [item])
+        else:
+            kind, inputs = GROUP_KIND, _build_group_inputs(ctx, group)
         messages = chain_dispatch_service.build_messages(
             attempt_request_builder.build_standalone_request(ctx, kind, inputs=inputs))
         system_text, human_text = chain_response_utils.render_prompt_as_text(messages)
@@ -1615,11 +1620,6 @@ def process_frames_node(state: RunState,
     # STEP 6: several frames go in one call, the ones whose record did not pass asked again together; one frame is
     # asked again until its record validates or the budget is spent. The decision is recorded: written and in the
     # records file, or blocked and reported.
-    # A PDF's figure alone is still a batch, so it gets its account and its critique and repair: asked alone, a PDF of
-    # one figure had none, and a figure's misread stood (DEFECTS 489)
-    is_lone_figure = (len(group) == 1 and app_config.settings.frames_processing.is_pdf_figure_critique_on
-                      and group[0]["slug"] in _list_figure_slugs(ctx))
-    is_one_frame = len(group) == 1 and not is_lone_figure
     # A unit of one frame (one frame per call, or the last frame left) is an ordinary frame: `budgets.maxAttempts`, never
     # `framesProcessing.singleFrameAttempts`, which is for frames a batch left unfinished
     outcome = (_process_alone(ctx, item, app_config.settings.budgets.max_attempts) if is_one_frame
