@@ -3109,13 +3109,11 @@ def validate_critique_collection_record(paths: RunPaths,
 
 
 def validate_critique(paths: RunPaths,
-                      call_slug: str,
                       critique_slug: str,
                       frames: list[int],
                       screen_texts: list[str] = ()) -> ValidationReport:
-    """The call that asked a batch to criticise its own notes: how it ended, then the rules it left. The critique's
-    own call is read, logged under its slug: read under the batch's, a critique stopped mid-thought was refused as
-    an empty answer (2026-10-13)."""
+    """The call that asked a batch to criticise its own notes: how it ended, then the rules it left. The call is
+    logged under the critique's own slug, never the batch's."""
 
     report = chain_response_validator.validate_chain_response(call_log_service.build_call_log_path(paths, critique_slug),
                                                               critique_slug)
@@ -3126,10 +3124,10 @@ def validate_critique(paths: RunPaths,
 
 
 def validate_second_pass(paths: RunPaths,
-                         call_slug: str,
                          pass_slug: str,
                          frames: list[int]) -> ValidationReport:
-    """The call that asked for a batch's second look: how it ended, then the answer it left, its own call read."""
+    """The call that asked for a batch's second look: how it ended, then the answer it left. The call is logged under
+    the second pass's own slug, never the batch's."""
 
     report = chain_response_validator.validate_chain_response(call_log_service.build_call_log_path(paths, pass_slug),
                                                               pass_slug)

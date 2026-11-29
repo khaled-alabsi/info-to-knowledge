@@ -181,8 +181,8 @@ def _validate_chapter(ctx: RunContext,
         return report
     earlier = list(request.inputs.get("earlierSlugs") or [])
     # Within one request a note is judged against all its headings: the headings' starts are an earlier answer's
-    # choice, and a note that falls in one heading may be about the next one's subject, where the worker writes it
-    #. Cited under any heading of the request it is covered; only a note outside the request is foreign.
+    # choice, and a note that falls in one heading may be about the next one's subject, where the worker writes it.
+    # Cited under any heading of the request it is covered; only a note outside the request is foreign.
     request_ids = list(dict.fromkeys(entry_id for section in sections for entry_id in section["entryIds"]))
     owners = document_plan_utils.map_line_owners([entry for section in sections for entry in section.get("entries") or []])
     cited = {section["slug"]: {owners.get(entry_id, entry_id) for entry_id in _list_cited_ids(ctx, section["slug"])}
@@ -361,7 +361,10 @@ def _validate_critique(ctx: RunContext,
     frames = [int(number) for number in (batch.get("frames") or [])]
     screens = [str((entry or {}).get("screen") or "") for entry in batch.get("accepted") or []]
 
-    return item_validator.validate_critique(ctx.paths, slug, batch_summaries_service.build_critique_slug(slug), frames, screens)
+    return item_validator.validate_critique(paths=ctx.paths,
+                                            critique_slug=batch_summaries_service.build_critique_slug(slug),
+                                            frames=frames,
+                                            screen_texts=screens)
 
 
 def _validate_second_pass(ctx: RunContext,
@@ -372,7 +375,9 @@ def _validate_second_pass(ctx: RunContext,
     slug = str(request.inputs.get("slug") or "")
     frames = [int(number) for number in ((request.inputs.get("batch") or {}).get("frames") or [])]
 
-    return item_validator.validate_second_pass(ctx.paths, slug, batch_summaries_service.build_second_pass_slug(slug), frames)
+    return item_validator.validate_second_pass(paths=ctx.paths,
+                                               pass_slug=batch_summaries_service.build_second_pass_slug(slug),
+                                               frames=frames)
 
 
 def _validate_open_questions(ctx: RunContext,
@@ -462,6 +467,9 @@ def _drop_speech_only_findings(request: AttemptRequest,
                                   report: ValidationReport) -> ValidationReport:
     """The report with its clock-time and copied-speech findings taken out when the run reads a PDF."""
 
+    # Only a document check raises these, so every other report is passed on before the frames file is read
+    if not any(finding.code in _SPEECH_ONLY_CODES for finding in report.findings):
+        return report
     if request.paths is not None and phase_file_service.is_pdf_run(request.paths):
         report.findings = [finding for finding in report.findings if finding.code not in _SPEECH_ONLY_CODES]
 

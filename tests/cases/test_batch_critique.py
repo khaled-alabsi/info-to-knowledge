@@ -459,8 +459,8 @@ def test_a_critique_and_its_fix_are_judged_by_their_own_calls():
                                     {"response": {**looped, "finishReason": "stop", "parsed": {"ok": True}}})
     for slug in ("frames-000-001-critique", "frames-000-001-second-pass"):
         call_log_service.write_call_log(call_log_service.build_call_log_path(paths, slug), {"response": looped})
-    critique = harness.codes(item_validator.validate_critique(paths, "frames-000-001", "frames-000-001-critique", [0, 1]))
-    second = harness.codes(item_validator.validate_second_pass(paths, "frames-000-001", "frames-000-001-second-pass", [0, 1]))
+    critique = harness.codes(item_validator.validate_critique(paths, "frames-000-001-critique", [0, 1]))
+    second = harness.codes(item_validator.validate_second_pass(paths, "frames-000-001-second-pass", [0, 1]))
     harness.check("the critique's loop is named a loop", critique == {"RESPONSE_THINKING_LOOPED"}, str(critique))
     harness.check("the fix's loop is named a loop", second == {"RESPONSE_THINKING_LOOPED"}, str(second))
 
