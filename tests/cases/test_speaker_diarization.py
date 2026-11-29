@@ -253,6 +253,25 @@ def test_a_recording_with_no_audio_records_its_diarization_skipped_never_done_de
     harness.check("and the model was never asked", asked == [], str(asked))
 
 
+def test_a_transcript_beside_the_recording_that_cannot_be_read_fails_the_phase_and_never_ends_the_run_defect():
+    # Only the transcription step turned an error into a failed phase: a meeting tool's transcript that could not be
+    # read raised out of the node, left the stage running and wrote no failed phase (DEFECTS 748)
+    clip = media_fixtures.build_clip(is_with_audio=True)
+    provided = clip.with_suffix(".vtt")
+    provided.write_text("WEBVTT\n\n00:00.000 --> 00:01.000\nHallo Welt\n", encoding="utf-8")
+    provided.chmod(0)
+    ctx = _load_run_context(clip)
+    try:
+        try:
+            update = _run_node(ctx, lambda settings, device: _FakePipeline([]), is_on=False)
+        except OSError as exc:
+            update = {"raised": f"{type(exc).__name__}: {exc}"}
+    finally:
+        provided.chmod(0o644)
+    harness.check("the phase is recorded failed, nothing raised",
+                  update.get("phases", {}).get("transcribe") == "failed", str(update))
+
+
 def _raise_unavailable(settings, device):
     raise DiarizationUnavailable("not installed here")
 

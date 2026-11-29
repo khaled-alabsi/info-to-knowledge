@@ -320,6 +320,19 @@ def _mark_phase(ctx: RunContext,
     return {"phases": {PHASE: status}}
 
 
+def _record_failed_phase(ctx: RunContext,
+                         exc: Exception,
+                         handles: TimingHandles) -> dict:
+    """An error in any step of the phase, reported as a failed phase on one console line, never a bare traceback."""
+
+    ctx.log.error(f"phase {PHASE_NUMBER} failed: {type(exc).__name__}: {exc}")
+    # The traceback goes to the run's log at debug level, so the console keeps one line and the cause is kept
+    ctx.log.debug("phase %s's traceback", PHASE_NUMBER, exc_info=True)
+    progress_service.mark_running_stage_failed(ctx.run_dir, progress_service.TRANSCRIBE_PROGRESS_FILE)
+
+    return _mark_phase(ctx, "failed", handles)
+
+
 def produce_transcript_node(state: RunState,
                             config: RunnableConfig) -> dict:
     ctx: RunContext = config["configurable"]["ctx"]
@@ -349,40 +362,44 @@ def produce_transcript_node(state: RunState,
         transcript, audio_parts = _build_recording_transcript(ctx)
         has_audio = bool(audio_parts)
     except Exception as exc:  # noqa: BLE001 (reported as a failed phase, never a bare traceback)
-        ctx.log.error(f"phase {PHASE_NUMBER} failed: {type(exc).__name__}: {exc}")
-        # The traceback goes to the run's log at debug level, so the console keeps one line and the cause is kept
-        ctx.log.debug("phase %s's traceback", PHASE_NUMBER, exc_info=True)
-        progress_service.mark_running_stage_failed(ctx.run_dir, progress_service.TRANSCRIBE_PROGRESS_FILE)
-
-        return _mark_phase(ctx, "failed", handles)
+        return _record_failed_phase(ctx=ctx,
+                                    exc=exc,
+                                    handles=handles)
     progress_service.finish_transcribe_stage(ctx.run_dir, reading_stages[-1], ctx.log,
                                              f"{len(transcript['segments'])} segment(s)")
 
     # STEP 3: who spoke when, when diarization is on; the transcript stays as Whisper wrote it when it cannot run. A
-    # pause asked for meanwhile is waited out first: the transcription cannot be paused inside, this stage can wait
+    # pause asked for meanwhile is waited out first, outside the handler below: the transcription cannot be paused
+    # inside, this stage can wait
     if ctx.control_check is not None:
         ctx.control_check()
-    if has_speaker_stage:
-        progress_service.start_stage(ctx.run_dir, progress_service.SPEAKERS, None,
-                                     progress_service.TRANSCRIBE_PROGRESS_FILE)
-    transcript = _build_transcript_with_speakers(ctx, transcript, audio_parts)
-    if has_speaker_stage:
-        progress_service.finish_transcribe_stage(ctx.run_dir, progress_service.SPEAKERS, ctx.log,
-                                                 f"diarization {transcript['diarization']['status']}")
+    try:
+        if has_speaker_stage:
+            progress_service.start_stage(ctx.run_dir, progress_service.SPEAKERS, None,
+                                         progress_service.TRANSCRIBE_PROGRESS_FILE)
+        transcript = _build_transcript_with_speakers(ctx, transcript, audio_parts)
+        if has_speaker_stage:
+            progress_service.finish_transcribe_stage(ctx.run_dir, progress_service.SPEAKERS, ctx.log,
+                                                     f"diarization {transcript['diarization']['status']}")
 
-    # STEP 4: the meeting tool's own transcript, when one lies beside the recording: recorded, never used as the text
-    provided = provided_transcript_service.describe_provided_transcript(ctx.repository / ctx.module,
-                                                                        transcript["segments"])
-    if provided is not None:
-        agreement = ("holds no word to compare" if provided["agreement"] is None
-                     else f"agrees on {provided['agreement']:.0%} of its words")
-        ctx.log.info(f"phase {PHASE_NUMBER}: {provided['file']} beside the recording {agreement}; "
-                     f"{len(provided['speakers'])} speaker name(s)")
+        # STEP 4: the meeting tool's own transcript, when one lies beside the recording: recorded, never used as the
+        # text
+        provided = provided_transcript_service.describe_provided_transcript(ctx.repository / ctx.module,
+                                                                            transcript["segments"])
+        if provided is not None:
+            agreement = ("holds no word to compare" if provided["agreement"] is None
+                         else f"agrees on {provided['agreement']:.0%} of its words")
+            ctx.log.info(f"phase {PHASE_NUMBER}: {provided['file']} beside the recording {agreement}; "
+                         f"{len(provided['speakers'])} speaker name(s)")
 
-    # STEP 5: write the numbered file, and judge it from disk before anything is built on it
-    phase_file_service.write_phase_file(ctx.paths, PHASE_NUMBER,
-                                        {"schemaVersion": 1, "hasAudio": has_audio, **transcript,
-                                         **({"providedTranscript": provided} if provided is not None else {})})
+        # STEP 5: write the numbered file, and judge it from disk before anything is built on it
+        phase_file_service.write_phase_file(ctx.paths, PHASE_NUMBER,
+                                            {"schemaVersion": 1, "hasAudio": has_audio, **transcript,
+                                             **({"providedTranscript": provided} if provided is not None else {})})
+    except Exception as exc:  # noqa: BLE001 (every step after the transcription fails the phase the same way)
+        return _record_failed_phase(ctx=ctx,
+                                    exc=exc,
+                                    handles=handles)
     report = validation_service.validate_or_report_crash(
         ctx, attempt_request_builder.build_standalone_request(ctx, TRANSCRIBE_KIND))
     if not report.ok:
