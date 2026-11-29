@@ -115,6 +115,16 @@ def _split_segments_by_label(segments: list[dict],
     return pieces
 
 
+def _replace_label_with_speaker(item: dict,
+                                names: dict[str, str],
+                                dropped_keys: tuple[str, ...]) -> dict:
+    """A copy of a piece or a word without `dropped_keys`, with `speaker`: its label's name, None for no label."""
+
+    kept = {key: value for key, value in item.items() if key not in dropped_keys}
+
+    return {**kept, "speaker": names.get(item["label"]) if item["label"] is not None else None}
+
+
 def add_speakers(segments: list[dict],
                  diarization: dict,
                  overlap_share: float) -> list[dict]:
@@ -127,12 +137,20 @@ def add_speakers(segments: list[dict],
     # STEP 2: the labels renamed Speaker A, B … in the order they first speak
     names = _name_labels(pieces)
 
-    return [{**{key: value for key, value in piece.items() if key not in ("label", "words")},
-             "speaker": names.get(piece["label"]) if piece["label"] is not None else None,
-             **({"words": [{**{key: value for key, value in word.items() if key != "label"},
-                            "speaker": names.get(word["label"]) if word["label"] is not None else None}
-                           for word in piece["words"]]} if "words" in piece else {})}
-            for piece in pieces]
+    # STEP 3: each piece and each of its words with its speaker in place of its label
+    named_list = []
+    for piece in pieces:
+        named = _replace_label_with_speaker(item=piece,
+                                            names=names,
+                                            dropped_keys=("label", "words"))
+        if "words" in piece:
+            named["words"] = [_replace_label_with_speaker(item=word,
+                                                          names=names,
+                                                          dropped_keys=("label",))
+                              for word in piece["words"]]
+        named_list.append(named)
+
+    return named_list
 
 
 def name_turns(segments: list[dict],
