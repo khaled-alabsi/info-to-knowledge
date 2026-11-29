@@ -2,5 +2,7 @@
 # The frame classifier phase 2 runs, in the program's own environment: ./classifier filter DIR --out FILE --task tags
 here=$(cd "$(dirname "$0")" && pwd)
 python="$here/../.venv/bin/python"
+# The container image installs the packages into its own Python and has no .venv.
+[ -x "$python" ] || [ "${I2K_CONTAINER:-}" != "1" ] || python=$(command -v python3)
 [ -x "$python" ] || { echo "the program's environment is missing: build $here/../.venv from requirements.txt" >&2; exit 1; }
 PYTHONPATH="$here/src" exec "$python" "$here/run_filter.py" "$@"
