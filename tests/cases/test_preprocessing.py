@@ -234,6 +234,19 @@ def test_the_answer_is_read_and_written_back_the_same():
                   "before its first" in prepared_markdown_utils.parse_prepared("## A\nloose\n### B\nx [S0001]")[1])
 
 
+def test_a_heading_line_inside_a_code_block_stays_in_its_section_defect():
+    # The defect: a section quoting a code block that held "## setup" and "### Usage" lines was cut there into a new
+    # item and a new section. The fix: heading lines inside a code block are the section's text.
+    text = ("## Export to the new format\n### What was said\nJonas showed the README [S0001-S0002]:\n```markdown\n"
+            "## setup\n### Usage\nRun the AcmeSync export.\n```\n")
+    parsed, why = prepared_markdown_utils.parse_prepared(text)
+    sections = [section["name"] for item in (parsed or {}).get("items", []) for section in item["sections"]]
+    harness.check("one item and one section", parsed is not None and len(parsed["items"]) == 1
+                  and sections == ["What was said"], f"{why} {parsed}")
+    harness.check("the code block's lines stay in the section's text",
+                  parsed is not None and "## setup\n### Usage" in parsed["items"][0]["sections"][0]["text"], str(parsed))
+
+
 def test_the_validator_accepts_good_notes_and_names_each_fault():
     paths = _make_paths()
     harness.check("good items pass", _codes(paths, ITEMS) == set(), str(_codes(paths, ITEMS)))

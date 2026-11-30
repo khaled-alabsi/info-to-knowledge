@@ -80,9 +80,15 @@ def parse_prepared(text: str) -> tuple[dict[str, Any] | None, str]:
     no item or text stands outside a section."""
 
     items: list[dict[str, Any]] = []
+    is_in_code_block = False
     for number, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
-        item, section = _ITEM.match(stripped), _SECTION.match(stripped)
+        # A heading line a code block quotes is the section's text, never a new item or section
+        is_heading_allowed = not is_in_code_block
+        if stripped.startswith("```"):
+            is_in_code_block = not is_in_code_block
+        item = _ITEM.match(stripped) if is_heading_allowed else None
+        section = _SECTION.match(stripped) if is_heading_allowed else None
         if item:
             items.append({"title": item.group(1), "sections": []})
         elif section and items:

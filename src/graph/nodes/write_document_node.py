@@ -254,8 +254,9 @@ def _read_document_headings(ctx: RunContext,
     return headings
 
 
-# A section's number before its title: "1 ", "2.3 ", "4) "
+# A web address in angle brackets after a title: " <https://acmesync.example/docs>"
 _LINK_ADDRESS = re.compile(r"\s*<https?://[^>]*>")
+# A section's number before its title: "1 ", "2.3 ", "4) "
 _SECTION_NUMBER = re.compile(r"^\s*\d+(?:\.\d+)*[.)]?\s+")
 
 
