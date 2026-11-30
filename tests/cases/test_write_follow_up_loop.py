@@ -19,6 +19,7 @@ from support import fakes
 from support import harness
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from models.attempt_request import AttemptRequest
 from models.starting_messages_spec import StartingMessagesSpec
 from models.conversation_limits_spec import ConversationLimitsSpec
 from models.follow_up_spec import FollowUpSpec
@@ -30,6 +31,7 @@ from models.run_paths import RunPaths
 from models.write_conversation_state import WriteConversationState
 from models.write_reading_context import WriteReadingContext
 from models.write_reading_state import WriteReadingState
+from services import chain_dispatch_service
 from services import conversation_log_service
 from services import document_conversation_service
 from services import document_file_service
@@ -991,6 +993,21 @@ def test_a_chapter_answer_with_its_headings_swapped_files_each_text_under_its_ow
     chain_dispatch_service.write_record(request, {"markdown": markdown})
     first = document_file_service.build_section_path(paths, "heading-001-1").read_text(encoding="utf-8")
     harness.check("T02.1's text is filed under T02.1's section", "first heading's text" in first, first)
+
+
+def test_a_chapter_s_short_range_across_frames_is_stored_as_every_note_between_its_ends_defect():
+    # The defect: "[F40.1-42.3]" was stored as "[F40.1-F42.3]", a range nothing reads, so the block cited no note.
+    # The fix: the short range is written in full before the range is written out from the request's notes.
+    session = _build_session()
+    paths = session.ctx.paths
+    sections = [{"slug": "heading-004-1", "topicId": "T04.1",
+                 "entryIds": ["F40.1", "F40.2", "F41.1", "F42.1", "F42.3"]}]
+    markdown = "### Gateway restarts (T04.1)\n\nThe Gateway restarts twice before the AcmeSync go-live. [F40.1-42.3]\n"
+    request = AttemptRequest(job_kind="chapter", attempt=1, repository=session.ctx.repository, module=session.ctx.module,
+                             paths=paths, ignore=session.ctx.ignore, inputs={"slug": "chapter-04-text", "sections": sections})
+    chain_dispatch_service.write_record(request, {"markdown": markdown})
+    section = document_file_service.build_section_path(paths, "heading-004-1").read_text(encoding="utf-8")
+    harness.check("the range is every note between its ends", "[F40.1, F40.2, F41.1, F42.1, F42.3]" in section, section)
 
 
 def test_a_look_remembered_by_an_earlier_session_is_forgotten_when_the_conversation_opens():

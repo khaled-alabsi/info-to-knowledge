@@ -826,6 +826,25 @@ def test_a_summary_range_across_frames_is_written_out_from_the_sections_ids():
 
 
 
+def test_a_summary_sentence_citing_a_short_range_or_a_semicolon_bracket_keeps_its_sources_defect():
+    # The defect: "[F12.1-14.2]" and "[F12.1; S0707]" stayed in the sentence's text and the sentence cited nothing.
+    # The fix: the summary writes short ranges and semicolon brackets in full before it reads their ids.
+    paths = fx.make_paths()
+    known = ["F12.1", "F13.1", "S0707", "F14.2"]
+    request = SimpleNamespace(paths=paths, inputs={"knownEntryIds": known})
+    chain_dispatch_service._write_summary(request, {"title": "Refunds", "summary": [
+        {"text": "The Gateway refunds within a day [F12.1-14.2].", "entry_ids": []},
+        {"text": "Jonas owns the AcmeSync rollout [F12.1; S0707].", "entry_ids": []},
+        {"text": "The rollout ends on Friday.", "entry_ids": ["F12.1-13.1"]}]})
+    written = document_file_service.read_summary(paths)["summary"]
+    harness.check("the short range is every frame note between its ends, out of the text",
+                  written[0]["entry_ids"] == ["F12.1", "F13.1", "F14.2"] and "[" not in written[0]["text"], str(written[0]))
+    harness.check("the semicolon bracket names both sources, out of the text",
+                  written[1]["entry_ids"] == ["F12.1", "S0707"] and "[" not in written[1]["text"], str(written[1]))
+    harness.check("a short range in the id list is written out too", written[2]["entry_ids"] == ["F12.1", "F13.1"],
+                  str(written[2]))
+
+
 def test_a_summary_range_to_a_transcript_line_and_an_agenda_line_s_ids_leave_the_text_defect():
     # A final answer ended every summary sentence and agenda line with its ids, as its chapters' blocks did; ranges to a
     # line (`F63.1-S0249`) stayed as ids in the text, `S0234-S0236` named an uncited line. Now written out from the

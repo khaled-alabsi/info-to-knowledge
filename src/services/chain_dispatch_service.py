@@ -363,11 +363,11 @@ def _write_parts(request: AttemptRequest,
 
 def _expand_cited_ids(cited: list[Any],
                       known: list[str]) -> list[str]:
-    """The ids a claim cites with each cross-frame range written out, each id once, in the order first cited."""
+    """The ids a claim cites with each range written out, each id once, in the order first cited."""
 
     return list(dict.fromkeys(
         entry_id for entry in cited
-        for entry_id in document_text_utils.expand_cross_frame_ranges(str(entry), known).split(document_text_utils.ID_SEPARATOR)))
+        for entry_id in _expand_ranges(text=str(entry), known=known).split(document_text_utils.ID_SEPARATOR)))
 
 
 _TOPIC_ID = re.compile(document_text_utils.TOPIC_ID_PATTERN)
@@ -377,7 +377,13 @@ _STRAY_STOP = re.compile(r"\s+([.,;:])(?=\s|$)")
 
 def _expand_ranges(text: str,
                    known: list[str]) -> str:
-    return document_text_utils.expand_cross_frame_ranges(document_text_utils.expand_line_ranges(text, known), known)
+    """`text` with every id it cites written out from `known`, in order: short ranges and semicolons first, since the
+    range readers after it see only ids written in full."""
+
+    full = document_text_utils.write_short_ranges_in_full(text)
+    with_lines = document_text_utils.expand_line_ranges(text=full, ordered_ids=known)
+
+    return document_text_utils.expand_cross_frame_ranges(text=with_lines, ordered_ids=known)
 
 
 def _clean_agenda_line(line: dict[str, Any],
@@ -399,7 +405,8 @@ def _expand_claim(claim: dict[str, Any],
     moved = document_text_utils.hide_claim_secrets(document_text_utils.move_bracketed_entry_ids(expanded))
 
     cited = _expand_cited_ids(moved.get("entry_ids") or [], known)
-    # A topic id is a link, never a source: copied from a section's text beside the notes it rests on, it is dropped
+    # A topic id is a link, never a source: copied from a section's text beside the notes it rests on, it is dropped.
+    # A claim citing only topic ids keeps them
     sources = [entry_id for entry_id in cited if not _TOPIC_ID.fullmatch(entry_id)]
 
     return {**moved, "entry_ids": sources or cited}
@@ -518,7 +525,9 @@ def _write_chapter(request: AttemptRequest,
     # A range across frames is written out from the request's notes in order: which notes lie between is known here
     ordered = [entry_id for section in sections for entry_id in section.get("entryIds") or []]
     for section, text in zip(sections, written):
-        expanded = document_text_utils.expand_cross_frame_ranges(text, ordered)
+        # A short range, `[F40.1-42.3]`, is written in full first: the range reader sees only ids written in full
+        full = document_text_utils.write_short_ranges_in_full(text)
+        expanded = document_text_utils.expand_cross_frame_ranges(text=full, ordered_ids=ordered)
         document_file_service.write_section(request.paths, section["slug"], _clean_section(expanded))
 
     return document_file_service.write_chapter_submission(request.paths, _read_slug(request),
