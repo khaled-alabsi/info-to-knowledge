@@ -29,12 +29,14 @@ from typing import Any
 
 from agent_client import path_sandbox
 from models import output_contract
+from models.reading_errors import ReadArgumentError
 from models.run_paths import RunPaths
 from schemas import review_actions
 from services import conversation_log_service
 from services import phase_file_service
 from utils import document_edit_utils
 from utils import json_store_utils
+from utils import reading_tool_utils
 
 __all__ = ["is_critique_accepted", "build_todo_id", "build_review_dir", "build_earlier_dir", "build_before_path", "build_working_document_path",
            "build_store_path",
@@ -176,9 +178,13 @@ def list_read_frames(paths: RunPaths,
     frames = set()
     for read in list_reads_up_to(paths, slug):
         name, _, args = read.partition(" ")
-        frame = (json.loads(args or "{}") or {}).get("frame") if name in review_actions.FRAME_READS else None
-        if frame is not None and str(frame).isdigit():
-            frames.add(int(frame))
+        if name not in review_actions.FRAME_READS:
+            continue
+        # Read as the frame tool reads it: the tool showed frame 12 for 12.0 or " 12", counted unread here (DEFECTS 777)
+        try:
+            frames.add(reading_tool_utils.read_whole_number(json.loads(args or "{}") or {}, "frame", None))
+        except ReadArgumentError:
+            continue
 
     return frames
 

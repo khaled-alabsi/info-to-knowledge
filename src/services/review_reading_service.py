@@ -136,9 +136,11 @@ def _find_blocks(context: ReviewReadingContext,
         time = _read_frame_time(context.frame_items.get(number, record))
         blocks += [(f"frame {number} at {clock_utils.render_clock(time)}, {field_name}: {text}", text)
                    for field_name, text in _list_note_texts(record) if is_match(text)]
-    heading = ""
+    heading, is_fenced = "", False
     for line in _read_document_body(context).split("\n"):
-        if line.startswith("#"):
+        # A code block's "# install deps" is no heading: the lines found after it were named under it (DEFECTS 776)
+        is_fenced = is_fenced != line.strip().startswith("```")
+        if not is_fenced and line.startswith("#"):
             heading = line.lstrip("#").strip()
         elif line.strip() and is_match(line):
             blocks.append((f'document, section "{heading}": {line.strip()}', line.strip()))
@@ -233,8 +235,10 @@ def _list_section_times(context: ReviewReadingContext,
     has no ids, so its headings are paired with phase 4's section files in order (`heading-NNN-part`); empty when the
     two counts differ. A reviewer read the transcript at the wrong minutes for a section, guessing."""
 
-    closing = min((index for index in (body.find(f"## {heading}\n") for heading in document_heading_utils.list_closing_headings())
-                   if index >= 0), default=-1)
+    # A whole line: "### Open points", a chapter's own section, held "## Open points" and ended the list (DEFECTS 778)
+    closing_lines = [re.search(rf"(?m)^## {re.escape(heading)}$", body)
+                     for heading in document_heading_utils.list_closing_headings()]
+    closing = min((found.start() for found in closing_lines if found), default=-1)
     titles = [line[4:].strip() for line in (body[:closing] if closing >= 0 else body).splitlines() if line.startswith("### ")]
     folder = document_file_service.build_sections_dir(context.paths)
     prefixes = sorted({path.stem.rsplit("-", 1)[0] for path in folder.glob("heading-*.md")}) if folder.is_dir() else []

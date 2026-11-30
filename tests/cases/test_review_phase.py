@@ -220,6 +220,19 @@ def _write_reads(paths: RunPaths,
             handle.write(json.dumps({"followUp": slug, "calls": [{"name": name, "args": {"words": "x"}}]}) + "\n")
 
 
+def test_a_frame_read_sent_as_12_0_or_as_text_counts_as_read_defect():
+    # The defect: the frame tool accepted {"frame": 12.0} and {"frame": " 7"}, but the review's list of read frames did
+    # not, so a frame the reviewer had looked at counted as unread. The fix: both read it as the tool does.
+    paths = fx.make_paths()
+    log = paths.output_root / output_contract.REVIEW_CONVERSATION_LOG
+    log.parent.mkdir(parents=True, exist_ok=True)
+    name = sorted(review_actions.FRAME_READS)[0]
+    log.write_text("".join(json.dumps({"followUp": "todo-01", "calls": [{"name": name, "args": {"frame": frame}}]}) + "\n"
+                           for frame in (12.0, " 7", 2.5)), encoding="utf-8")
+    read = review_file_service.list_read_frames(paths, "todo-01")
+    harness.check("12.0 and ' 7' are read frames, 2.5 is none", read == {12, 7}, str(read))
+
+
 def _prepare_working_document(paths: RunPaths) -> None:
     """The working copy the checks read, as the phase writes it before each follow-up."""
 
@@ -521,6 +534,35 @@ def _build_reading(paths: RunPaths,
                                 frame_items={item["index"]: item for item in items},
                                 frame_records={record["index"]: record for record in RECORDS},
                                 read_chars=4000, notes_chars=400, read_budget=read_budget)
+
+
+def test_find_names_a_document_line_s_real_heading_past_a_code_comment_defect():
+    # The defect: a fenced shell block's "# install deps" was read as a heading, and every later document line found was
+    # labelled as under section "install deps". The fix: a line inside a fence is never a heading.
+    paths = _build_finished_run(Path(tempfile.mkdtemp()))
+    reading = _build_reading(paths)
+    reading.document_path.write_text("# Setup\n\n```bash\n# install deps\npip install acmesync\n```\n\n"
+                                     "The Gateway order limit is 50.\n", encoding="utf-8")
+    found = review_reading_service.run_read(reading, WriteReadingState(), "find", {"words": "gateway order limit"}).text
+    harness.check("the line is named under its real section", 'section "Setup"' in found
+                  and "install deps" not in found, found)
+
+
+def test_a_chapter_titled_like_the_closing_section_keeps_its_times_defect():
+    # The defect: a chapter heading "### Open points" was taken for the closing "## Open points", the chapter list ended
+    # early, the counts differed and no section got its "Said between" times. The fix: the closing title is a whole line.
+    paths = fx.make_paths()
+    document_file_service.write_section(paths, "heading-001-1", "The Gateway limit is 50. [S0001]\n")
+    document_file_service.write_section(paths, "heading-002-1", "Jonas asked about AcmeSync. [S0002]\n")
+    body = ("## Plan\n\n### Setup\n\nThe Gateway limit is 50.\n\n### Open points\n\nJonas asked about AcmeSync.\n\n"
+            "## Open points\n\n- The rollout date.\n")
+    transcript = [{"id": "S0001", "start": 10.0}, {"id": "S0002", "start": 70.0}]
+    reading = ReviewReadingContext(paths=paths, document_path=paths.repository / "working.md", transcript=transcript,
+                                   entries=[], frame_items={}, frame_records={}, read_chars=4000, notes_chars=400,
+                                   read_budget=10)
+    spans = review_reading_service._list_section_times(reading, body)
+    harness.check("both chapters keep their times", spans == {"Setup": (10.0, 10.0), "Open points": (70.0, 70.0)},
+                  str(spans))
 
 
 def test_the_reading_tools_find_the_sources_and_count_each_read():
