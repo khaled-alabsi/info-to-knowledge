@@ -39,7 +39,7 @@ from utils import json_store_utils
 from utils import mermaid_text_utils
 from utils import section_markdown_utils
 
-__all__ = ["list_printed_topic_headings", "list_held_screen_ids", "build_coverage", "write_document"]
+__all__ = ["list_printed_topic_headings", "list_held_screen_ids", "build_coverage", "list_claims", "write_document"]
 
 # An open point that names terms the meeting never explained: its quoted terms join one line, never one item each
 _UNEXPLAINED_TERM = re.compile(r'"([^"]+)"')
@@ -198,10 +198,18 @@ def _read_claim_text(claim: dict[str, Any]) -> str:
 
 def _list_claims(plan: DocumentSpec,
                  field_name: str) -> list[dict[str, Any]]:
-    """Every decision or action item the sections state, each once, in document order."""
+    """Every decision or action item the plan's sections state, each once, in document order."""
+
+    return list_claims(_list_sections(plan), field_name)
+
+
+def list_claims(sections: list[dict[str, Any]],
+                field_name: str) -> list[dict[str, Any]]:
+    """Every decision or action item `sections` state, each once: the first copy of each text, in their order, and
+    none with no text. The summary call is handed the same list the closing section prints (DEFECTS 775)."""
 
     claims: dict[str, dict[str, Any]] = {}
-    for section in _list_sections(plan):
+    for section in sections:
         for claim in section.get(field_name) or []:
             claims.setdefault(_build_one_line_text(claim.get("text", "")).casefold(), claim)
 

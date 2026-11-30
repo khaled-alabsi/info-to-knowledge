@@ -245,6 +245,22 @@ def test_the_summary_is_handed_the_notes_each_section_cites_defect():
                   "S0008: 6 configuration changes were made, none of them rolled back." in text, text[:900])
 
 
+def test_the_summary_is_handed_the_same_copy_of_a_decision_the_document_lists_defect():
+    # The defect: a decision two sections state with different notes reached the summary from the second section, while
+    # the closing section printed the first, and a decision with no text reached the summary as an empty line.
+    # The fix: the summary takes the decisions and action items by the document's own rule: the first copy, none empty.
+    from graph.nodes import write_document_node
+    from models.document_spec import DocumentChapterSpec, DocumentTopicSpec
+
+    first = {"paragraphs": [], "blocks": [], "decisions": [{"text": "The Gateway moves to AcmeSync.", "entry_ids": ["F2.1"]},
+                                                           {"text": "  ", "entry_ids": ["F2.2"]}]}
+    second = {"paragraphs": [], "blocks": [], "decisions": [{"text": "The  Gateway moves to AcmeSync.", "entry_ids": ["F9.4"]}]}
+    chapters = [DocumentChapterSpec(title="Plan", topics=[DocumentTopicSpec(title="Plan", sections=[first, second])])]
+    decisions = write_document_node._build_summary_inputs("Q1 report", [], chapters, [], {})["decisions"]
+    harness.check("one decision, the first section's, and no empty one",
+                  [claim["entry_ids"] for claim in decisions] == [["F2.1"]], str(decisions))
+
+
 def test_phase_4_parts_call_and_executive_summary_draft_receive_the_batches():
     paths = fx.make_paths()
     moments = [{"number": 1, "start": 0.0, "screenKind": "web application", "title": "Billing", "first": "a limit",

@@ -773,8 +773,8 @@ def _build_summary_inputs(title: str,
     document = app_config.settings.document
     sections = [(chapter.title, topic.title, section) for chapter in chapters for topic in chapter.topics
                 for section in topic.sections]
-    claims = {field_name: list({" ".join(str(claim.get("text", "")).split()).casefold(): claim
-                                for _, _, section in sections for claim in section.get(field_name) or []}.values())
+    section_parts = [section for _, _, section in sections]
+    claims = {field_name: document_assembly_service.list_claims(section_parts, field_name)
               for field_name in ("decisions", "action_items")}
     cited = [entry_id for _, _, section in sections for block in section.get("blocks") or []
              for entry_id in block["entry_ids"]]
