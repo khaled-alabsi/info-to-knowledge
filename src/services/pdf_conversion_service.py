@@ -92,7 +92,8 @@ def publish_conversion(paths: RunPaths) -> Path:
     markdown, placed = render_converted_document(speech["paragraphs"], figures)
     text = document_text_utils.hide_secret_query_values(markdown)
     paths.summary.write_text(text, encoding="utf-8")
-    facts = [{"text": paragraph["text"], "entries": [{"id": paragraph["first"]}, {"id": paragraph["last"]}]}
+    facts = [{"text": document_text_utils.hide_secret_query_values(paragraph["text"]),
+              "entries": [{"id": paragraph["first"]}, {"id": paragraph["last"]}]}
              for paragraph in speech["paragraphs"]]
     json_store_utils.write_json(paths.output_root / output_contract.DRAFT_PROVENANCE_FILE, {"paragraphs": facts})
 
@@ -101,7 +102,8 @@ def publish_conversion(paths: RunPaths) -> Path:
     resources = document.parent / output_contract.RESOURCES_DIR_NAME
     resources.mkdir(parents=True, exist_ok=True)
     for figure in placed:
-        Image.open(paths.output_root / figure["path"]).save(resources / figure["file"])
+        with Image.open(paths.output_root / figure["path"]) as image:
+            image.save(resources / figure["file"])
     document.write_text(document_folder_service.render_published_front_matter(paths) + text, encoding="utf-8")
     json_store_utils.write_json(document.parent / output_contract.DOCUMENT_PROVENANCE_FILE, {
         "schemaVersion": 1, "document": document.name, "leftOut": [], "removedUnreferenced": [], "facts": facts,

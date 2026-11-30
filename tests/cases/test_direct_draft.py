@@ -439,6 +439,30 @@ def test_phase_4_cuts_the_pictures_a_few_to_a_conversation_and_goes_on_after_a_s
                   "\n".join(ctx.lines))
 
 
+def test_a_picture_group_that_never_finished_is_asked_again_on_resume_defect():
+    # The defect: a picture group whose conversation spent its calls without `finish_picture` was stored finished,
+    # so a resume never asked it again. The fix: only a group that finished is stored, and a resume asks the rest.
+    ctx = _make_run(10)
+    direct_draft_batch_service.build_draft_path(ctx.paths).write_text(
+        "# Draft of Gateway-demo.mp4\n\n## Gateway\n\nThe gateway signs every token.\n\n{{frame-001: Step 1}}\n\n"
+        "{{frame-002: Step 2}}\n\n", encoding="utf-8")
+    settings = config.settings.video.direct_draft
+    previous_size, previous_calls = settings.pictures_per_conversation, settings.picture_calls
+    settings.pictures_per_conversation, settings.picture_calls = 2, 2
+    submit = {"title": "Gateway", "summary": ["The gateway signs every token."], "agenda": [], "changes": []}
+    unfinished = _ScriptedModel([AIMessage(content="Looking."), AIMessage(content="Still looking."),
+                                 _call("submit_outline", submit, 9)])
+    try:
+        _run_phase_4(ctx, unfinished)
+        pictures = direct_draft_outline_service.build_pictures_path(ctx.paths)
+        stored = json.loads(pictures.read_text()).get("finished") if pictures.is_file() else []
+        steps = {step["slug"]: step["status"] for step in direct_draft_outline_service.list_steps(ctx.paths)}
+    finally:
+        settings.pictures_per_conversation, settings.picture_calls = previous_size, previous_calls
+    harness.check("the unfinished group is not stored finished", stored == [], str(stored))
+    harness.check("and its step still waits", steps.get("pictures-1-2") == "waiting", str(steps))
+
+
 def test_a_dry_run_describes_the_outline_call_and_makes_none():
     ctx = _make_run(10)
     direct_draft_batch_service.build_draft_path(ctx.paths).write_text(_DRAFT, encoding="utf-8")

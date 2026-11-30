@@ -349,6 +349,8 @@ def _run_picture_conversations(ctx: RunContext,
         unseen = f"; {len(refused)} frame(s) could not be looked at" if refused else ""
         ctx.log.info(f"phase 4: pictures {numbers[0]} to {numbers[-1]} of {len(places)} {outcome}{unseen}, "
                      f"{time.monotonic() - started:.0f} s")
+        if ended is None:
+            continue
         finished.update(numbers)
         json_store_utils.write_json(path, {"finished": sorted(finished)})
 

@@ -31,6 +31,7 @@ from services import pdf_conversion_service
 from services import pdf_source_service
 from services import phase_file_service
 from services import run_status_service
+from services import speech_file_service
 from services import validation_service
 from utils import document_plan_utils
 from utils import section_markdown_utils
@@ -1706,6 +1707,24 @@ def test_a_table_holding_a_small_screenshot_gives_the_screenshot_alone_defect():
     # (DEFECTS 667). Now only a picture filling half its frame or more is widened to it
     found = _find_boxed_text_pdf_figures()
     harness.check("the screenshot alone", found[2] == ((225.0, 205.0, 365.0, 275.0),), str(found[2]))
+
+
+def test_a_converted_pdf_s_provenance_files_hide_a_web_address_s_secret_defect():
+    # The defect: a PDF's text-only conversion hid a web address's token in the document and wrote it whole into both
+    # provenance files beside it. The fix: the provenance's paragraphs are the document's, the secret hidden.
+    paths = fx.make_paths(Path(tempfile.mkdtemp()))
+    paths.output_root.mkdir(parents=True, exist_ok=True)
+    speech_file_service.write_speech(paths, {"profile": "", "paragraphs": [
+        {"first": "S0001", "last": "S0001", "text": "Jonas signs in at https://acmesync.example/login?token=Zq81secretvalue."}]})
+    phase_file_service.write_phase_file(paths, output_contract.PHASE_NUMBERS["frames_preparing"], {"items": []})
+    document = pdf_conversion_service.publish_conversion(paths)
+    texts = {name: path.read_text(encoding="utf-8") for name, path in {
+        "document": document, "draft provenance": paths.output_root / output_contract.DRAFT_PROVENANCE_FILE,
+        "document provenance": document.parent / output_contract.DOCUMENT_PROVENANCE_FILE}.items()}
+    harness.check("the token is in none of the three files", not any("Zq81secretvalue" in text for text in texts.values()),
+                  str([name for name, text in texts.items() if "Zq81secretvalue" in text]))
+    harness.check("and the address is kept", all("acmesync.example/login" in text for text in texts.values()),
+                  str({name: text[:200] for name, text in texts.items()}))
 
 
 def test_a_pdf_s_markdown_conversion_places_each_figure_before_the_paragraph_that_followed_it():
