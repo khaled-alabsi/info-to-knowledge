@@ -40,8 +40,8 @@ _SECTION = re.compile(r"^## (?P<heading>.+?)\s*$")
 # before, it threw away a second look's changes to both frames (2026-10-12)
 _MISLEVELLED_FRAME_TITLE = re.compile(rf"^#{{2,3}}\s+(?={frame_record.FRAME_TITLE}\s+\d+\s*[·•:|\-–—])")
 # `# Frame 12 · web application`; the separator is whatever dash, dot or colon the model typed.
-_TITLE_WORDS = "|".join([frame_record.FRAME_TITLE, *frame_record.DOCUMENT_FRAME_TITLES.values()])
-_FRAME_TITLE = re.compile(rf"^(?:{_TITLE_WORDS})\s+(?P<number>\d+)\s*(?:[·•:|\-–—]\s*(?P<kind>.*))?$",
+_FRAME_TITLE_WORDS = "|".join([frame_record.FRAME_TITLE, *frame_record.DOCUMENT_FRAME_TITLES.values()])
+_FRAME_TITLE = re.compile(rf"^(?:{_FRAME_TITLE_WORDS})\s+(?P<number>\d+)\s*(?:[·•:|\-–—]\s*(?P<kind>.*))?$",
                           re.IGNORECASE)
 _BULLET = re.compile(r"^(?P<indent>\s*)(?:[-*+]|\d+[.)])\s+(?P<text>.*)$")
 _DETAIL = re.compile(r"^\s+(?:[-*+]\s+)?(?P<label>[A-Za-z][A-Za-z ]*?)\s*:\s*(?P<value>.*)$")

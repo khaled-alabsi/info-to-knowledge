@@ -459,7 +459,8 @@ def _publish(ctx: RunContext,
     cuts = store.get("cuts") or {}
     blocks, _ = document_block_utils.convert_placed_images(document_block_utils.split_into_blocks(text, {}), cuts)
     folder_store = illustration_action_service.build_empty_store(blocks)
-    folder_store.update({"looks": store.get("looks") or {}, "cuts": cuts, "nextCut": int(store.get("nextCut") or 1)})
+    folder_store.update({"looks": store.get("looks") or {}, "cuts": cuts, "nextCut": int(store.get("nextCut") or 1),
+                         **illustration_action_service.read_frame_records(store)})
     frames_file = phase_file_service.read_phase_file(ctx.paths, output_contract.PHASE_NUMBERS["frames_preparing"])
 
     return document_folder_service.write_document_folder(

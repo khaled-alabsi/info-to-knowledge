@@ -486,6 +486,23 @@ def test_publishing_writes_the_folder_a_reader_opens_from_the_images_phase_4_pla
                   and provenance["document"] == f"{folder.name}.md", str(provenance["images"]))
 
 
+def test_the_published_provenance_names_the_frame_phase_4_left_out_defect():
+    # The defect: publishing rebuilt the store from the looks and cuts alone, so `provenance.json` said nothing was left
+    # out after a chapter left a frame out with its reason. The fix: the left-out frames are carried into it.
+    paths, video = _build_run(Path(tempfile.mkdtemp()))
+    store = _build_store()
+    context = _build_context(paths, video)
+    illustration_action_service.run_action(context, store, "look", {"frame": "frame-000"})
+    left = illustration_action_service.run_action(context, store, "leave_out",
+                                                  {"frame": "frame-000", "reason": "the paragraph quotes every field"})
+    document_file_service.write_image_store(paths, store)
+    result = publication_service.publish_document(_load_run_context(paths))
+    provenance = json.loads((result.document.parent / output_contract.DOCUMENT_PROVENANCE_FILE).read_text(encoding="utf-8"))
+    harness.check("the left-out frame and its reason are in the provenance",
+                  [row.get("frame") for row in provenance.get("leftOut") or []] == ["frame-000"]
+                  and "quotes every field" in json.dumps(provenance["leftOut"]), f"{left.text} {provenance.get('leftOut')}")
+
+
 def test_publishing_places_a_pdf_figure_left_unread_where_it_stood():
     """The owner: a PDF of many figures has them placed in the document where they stood, unread.
     Phase 2 lists such a figure under `placedFigures`; publishing puts it in its chapter,
@@ -2136,6 +2153,23 @@ def test_a_frame_whose_lines_the_notes_diagram_leaves_out_is_not_replaced_defect
     illustration_action_service.run_action(context, store, "replace_with_diagram",
                                            {"frame": "frame-000", "reason": "the diagram keeps every box"})
     harness.check("a frame whose lines the diagram holds is still replaced", bool(store.get("diagramReplacements")), "")
+
+
+def test_a_long_quoted_line_the_diagram_leaves_out_is_named_defect():
+    # The defect: a second `_QUOTED_TEXT` pattern of 4 to 60 characters replaced the outline's, so a slide line quoted at
+    # 70 characters was never named and its frame was replaced by a diagram without it. The fix: the outline's own one.
+    paths, video = _build_run(Path(tempfile.mkdtemp()))
+    context = _build_context(paths, video)
+    long_line = "Refunds over the partner limit are held for Jonas to approve by Friday"
+    context.frames["frame-000"]["record"] = {
+        "diagram": 'flowchart LR\n    A["Gateway"] --> B["Billing"]',
+        "screen": f'- slide: white\n  - box "Gateway"\n  - box "Billing"\n  - text "{long_line}"'}
+    store = _build_store()
+    illustration_action_service.run_action(context, store, "look", {"frame": "frame-000"})
+    result = illustration_action_service.run_action(context, store, "replace_with_diagram",
+                                                    {"frame": "frame-000", "reason": "the diagram keeps every box"})
+    harness.check("the line is named and nothing is recorded",
+                  len(long_line) > 60 and long_line in result.text and not store.get("diagramReplacements"), result.text)
 
 
 def test_a_needed_pdf_figure_is_never_left_out():

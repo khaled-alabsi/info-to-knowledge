@@ -131,7 +131,8 @@ def publish_document(ctx: RunContext) -> PublicationResult:
     frames.update(placed_frames)
     store = illustration_action_service.build_empty_store(blocks)
     store.update({"looks": written.get("looks") or {}, "cuts": {**(written.get("cuts") or {}), **placed_cuts},
-                  "nextCut": int(written.get("nextCut") or 1), "adopted": adopted})
+                  "nextCut": int(written.get("nextCut") or 1), "adopted": adopted,
+                  **illustration_action_service.read_frame_records(written)})
 
     # STEP 3: the folder written, then judged
     document = document_folder_service.write_document_folder(

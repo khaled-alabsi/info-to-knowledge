@@ -41,7 +41,7 @@ from utils import screenshot_suggestion_utils
 
 _LOG = logging.getLogger(app_config.PLAYBOOK_NAME)
 
-__all__ = ["run_action", "build_empty_store", "build_working_dir", "clear_last_call", "RUNNERS"]
+__all__ = ["run_action", "build_empty_store", "read_frame_records", "build_working_dir", "clear_last_call", "RUNNERS"]
 
 
 # Edges this close to a cut already made of the same frame make that cut again
@@ -711,7 +711,7 @@ def _is_secret_frame(item: dict[str, Any],
 # a German IBAN's digits, since any four groups of four digits named a process table's memory columns (DEFECTS 377)
 _IBAN = re.compile(r"\b(?:[A-Z]{2}\d{2}(?:\s?\d{4}){3,}|\d{4}(?:\s\d{4}){3}\s\d{2}\b(?!\s?\d))")
 # A text phase 3 quotes as part of what a screenshot must show: in backticks or double quotes, four letters or more
-_QUOTED_TEXT = re.compile(r"[`\"“]([^`\"”]{4,60})[`\"”]")
+_NEEDED_SCREENSHOT_TEXT = re.compile(r"[`\"“]([^`\"”]{4,60})[`\"”]")
 
 
 def _list_needed_texts_missing(item: dict[str, Any],
@@ -723,7 +723,7 @@ def _list_needed_texts_missing(item: dict[str, Any],
     shots = [shot for shot in (item.get("record") or {}).get("screenshots") or []
              if shot.get("importance") == frame_record.SCREENSHOT_NEEDED]
     texts = list(dict.fromkeys(match.group(1).strip() for shot in shots
-                               for match in _QUOTED_TEXT.finditer(f"{shot.get('part', '')} {shot.get('why', '')}")))
+                               for match in _NEEDED_SCREENSHOT_TEXT.finditer(f"{shot.get('part', '')} {shot.get('why', '')}")))
     # A PDF figure's caption stands under it on the page, never in its picture: its words are not asked of the cut
     caption = str(item.get("caption") or "").casefold() if item.get("medium") == output_contract.PDF_FIGURE_MEDIUM else ""
     texts = [text for text in texts if not caption or text.casefold() not in caption]
@@ -1099,6 +1099,13 @@ def build_empty_store(blocks: list[dict[str, Any]]) -> dict[str, Any]:
 
     return {"schemaVersion": 1, "blocks": blocks, "looks": {}, "cuts": {}, "nextCut": 1, "leftOut": [],
             "diagramReplacements": [], "removedUnreferenced": []}
+
+
+def read_frame_records(store: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """The frames phase 4 left out or replaced by a diagram, and the cuts the tidy moved, as `store` holds them: what the
+    published provenance names. A store written before one of them was kept gives it empty."""
+
+    return {key: list(store.get(key) or []) for key in ("leftOut", "diagramReplacements", "removedUnreferenced")}
 
 
 def run_action(context: IllustrationContext,
