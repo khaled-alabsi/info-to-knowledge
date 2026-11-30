@@ -456,8 +456,13 @@ def read_block_range(state: dict[str, Any],
     first = cleanup_block_utils.read_block_id(args.get("first"))
     last = cleanup_block_utils.read_block_id(args.get("last"))
     order = [block["id"] for block in state["blocks"]]
+    if not order:
+        return [], "the document holds no block"
     if first not in order or last not in order:
         return [], f"first and last must name blocks the document holds now (B1 to B{max(order)})"
+    # A range named last to first read no block, and its empty reply crashed the pass's console line (DEFECTS 781)
+    if order.index(last) < order.index(first):
+        return [], f"last must not come before first: read from B{last} to B{first}"
     start, end = order.index(first), order.index(last) + 1
     blocks = state["blocks"][start:end]
     settings = app_config.settings.document_reshaping

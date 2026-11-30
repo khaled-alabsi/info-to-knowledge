@@ -111,6 +111,16 @@ def test_edits_remove_replace_and_insert_and_each_refused_edit_says_why():
     harness.check("a replace with no text is refused", any("needs the text" in line for line in refused), str(refused))
 
 
+def test_a_read_of_blocks_named_last_to_first_is_refused_with_its_reason_defect():
+    # The defect: a read from B5 back to B2 returned no block and an empty reply, whose first line the console line
+    # then took and the pass crashed; an empty document crashed the refusal itself. The fix: both are refused by reason.
+    state = {"blocks": cleanup_block_utils.list_blocks(DOCUMENT)}
+    blocks, refusal = document_reshaping_service.read_block_range(state, {"first": "B5", "last": "B2"})
+    harness.check("a range named last to first is refused", not blocks and "before" in refusal, refusal)
+    _, empty = document_reshaping_service.read_block_range({"blocks": []}, {"first": "B1", "last": "B2"})
+    harness.check("an empty document is refused by name", "no block" in empty, empty)
+
+
 def test_phase_7_is_off_unless_the_run_asks_for_a_clean_up_or_a_rewrite():
     ctx = frame_batch_fixtures.load_run_context(fakes.scripted(), count=1)
     state = reshape_document_node.reshape_document_node({"phases": {}}, {"configurable": {"ctx": ctx}})

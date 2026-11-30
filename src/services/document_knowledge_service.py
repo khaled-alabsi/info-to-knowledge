@@ -406,7 +406,10 @@ def _answer_look_figure(paths: RunPaths,
     path = _find_figure_path(paths=paths, text=block["text"])
     if path is None:
         return f"Refused: the image B{number}'s figure line links is not in the document's folder.", None
-    image = frame_message_utils.encode_frame(path=path, max_width=_FIGURE_MAX_WIDTH)
+    try:
+        image = frame_message_utils.encode_frame(path=path, max_width=_FIGURE_MAX_WIDTH)
+    except OSError:
+        return f"Refused: B{number}'s figure file ({path.name}) is no image the program can read.", None
 
     return f"The figure of B{number} ({path.name}) follows as an image.", image
 
@@ -454,20 +457,29 @@ def _build_batch_message(paths: RunPaths,
         return HumanMessage(content=text)
     sent: list[dict[str, Any]] = []
     unsent: list[str] = []
+    unreadable: list[str] = []
     spent = 0
     for block_number, path in figures:
-        cost = _estimate_image_tokens(path)
+        try:
+            cost = _estimate_image_tokens(path)
+        except OSError:
+            # An empty file or an SVG raised here before the part's first call, on every resume (DEFECTS 782)
+            unreadable.append(f"B{block_number}")
+            continue
         if spent + cost > _PART_IMAGE_TOKENS:
             unsent.append(f"B{block_number}")
             continue
         spent += cost
         sent += [{"type": "text", "text": f"The figure of B{block_number} ({path.name}):"},
                  frame_message_utils.encode_frame(path=path, max_width=_PART_FIGURE_WIDTH)]
-    note = (f"\n\nThe {len(figures) - len(unsent)} figure(s) of this part follow as images, each under the block it "
-            f"stands in. Keep, drop or replace each one as you decide.")
+    note = (f"\n\nThe {len(figures) - len(unsent) - len(unreadable)} figure(s) of this part follow as images, each under "
+            f"the block it stands in. Keep, drop or replace each one as you decide.")
     if unsent:
         note += (f" {len(unsent)} more did not fit in this message: look at each with look_figure before you decide it "
                  f"({', '.join(unsent)}).")
+    if unreadable:
+        note += (f" The figure file of {', '.join(unreadable)} is no image the program can read: decide it from its "
+                 f"caption.")
 
     return HumanMessage(content=[{"type": "text", "text": text + note}, *sent])
 

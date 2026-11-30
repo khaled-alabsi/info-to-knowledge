@@ -466,6 +466,27 @@ def test_a_run_with_one_document_lists_it_as_its_one_version():
         folder, None) == [])
 
 
+def test_a_figure_file_that_is_no_image_is_named_and_the_part_still_starts_defect():
+    # The defect: a figure line linking a file that is no image (an empty file, an SVG) raised an error while the
+    # part's first message was built, on every resume. The fix: such a figure is left out of the message and named.
+    from PIL import Image
+    folder = Path(tempfile.mkdtemp())
+    paths = RunPaths(repository=folder, module=folder.name, output_root_override=folder)
+    paths.summary.parent.mkdir(parents=True, exist_ok=True)
+    paths.summary.write_text("# Gateway\n", encoding="utf-8")
+    document = document_folder_service.build_document_path(paths)
+    (document.parent / "resources").mkdir(parents=True)
+    Image.new("RGB", (40, 30), "white").save(document.parent / "resources" / "figure-01.png")
+    (document.parent / "resources" / "figure-02.png").write_bytes(b"")
+    state = {"size": {"chars": 90, "tokens": 20, "blocks": 2, "figures": 2}, "sections": [], "batches": [[1, 2]],
+             "blocks": [{"id": 1, "text": "![the router](resources/figure-01.png)"},
+                        {"id": 2, "text": "![the gateway](resources/figure-02.png)"}]}
+    content = document_knowledge_service._build_batch_message(paths=paths, state=state, number=1).content
+    harness.check("the readable figure is sent, the other named as no image",
+                  sum(part["type"] == "image_url" for part in content) == 1 and "B2" in content[0]["text"]
+                  and "no image" in content[0]["text"], str(content)[:400])
+
+
 def test_a_part_s_figures_reach_the_worker_as_images_in_its_first_message_defect():
     # Defect: a part's figures reached the worker as lines of text, their images only through a tool it never called
     # Fix: each figure of the part whose image the document has follows as an image in the part's first message
