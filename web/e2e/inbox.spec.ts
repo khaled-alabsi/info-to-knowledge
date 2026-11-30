@@ -95,6 +95,32 @@ for (const size of SCREEN_WIDTHS) {
       expect(api.sentTo("POST /jobs")[0].body).toMatchObject({ items: [{ video: "inbox/AcmeSync kickoff.mp4" }] });
     });
 
+  test(`a person's own list shows one type once a row of it is ticked, at ${size.width} px`, async ({ page, api }) => {
+    // the owner: the Show bar belongs "on the list level, where element selected also", the person's own lists too
+    await page.setViewportSize(size);
+    const guide = { ...data.INBOX[0], name: "Gateway guide.pdf", video: "inbox/Gateway guide.pdf", path: "inbox/Gateway guide.pdf",
+      output: "output/Gateway guide", file_type: "pdf" };
+    api.answer("GET /inbox", { json: [{ ...data.INBOX[0], file_type: "video" }, guide, ...data.INBOX.slice(1)] });
+    api.answer("GET /lists", { json: { lists: [{ id: "a", name: "Review later",
+      members: ["inbox/AcmeSync kickoff.mp4", "inbox/Gateway guide.pdf"] }] } });
+    await page.goto("/");
+    const list = page.getByRole("button", { name: /^Review later/ });
+    if (await list.getAttribute("aria-expanded") !== "true") await list.click();
+    await expect(page.getByRole("radiogroup", { name: "show one type in Review later" })).toHaveCount(0);
+    await page.getByRole("checkbox", { name: "tick Gateway guide.pdf" }).check();
+    const bar = page.getByRole("radiogroup", { name: "show one type in Review later" });
+    await expect(bar.getByRole("radio")).toHaveText(["All 2", "Videos 1", "PDFs 1"]);
+    await expectInsideScreen(page, bar);
+    await bar.getByRole("radio", { name: /PDFs/ }).click();
+    await expect(page.getByRole("checkbox", { name: "tick AcmeSync kickoff.mp4" })).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: "tick Gateway guide.pdf" })).toBeChecked();
+    await expect(bar.getByRole("button", { name: "Untick the 1" })).toBeVisible();
+    await expectInsideScreen(page, bar);
+    await page.screenshot({ path: `../temp/list-type-bar/review-later-${size.width}.png`, fullPage: true });
+    await bar.getByRole("radio", { name: /All/ }).click();
+    await expect(page.getByRole("checkbox", { name: "tick AcmeSync kickoff.mp4" })).toBeVisible();
+  });
+
   test(`a video's page names the speed the settings in force hold, at ${size.width} px defect`, async ({ page, api }) => {
     // Defect: the fast settings chosen, a video's page read "Default: Quality". Fix: the page names the preset the
     // settings in force hold
