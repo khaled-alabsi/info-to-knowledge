@@ -214,6 +214,36 @@ def test_tags_are_kept_in_step_with_the_published_document_s_metadata_both_ways(
                   and run_tags_service._read_stored_tags(folder) == ["gateway", "audit log"], str(run_tags_service.read_tags(folder)))
 
 
+def test_a_final_answer_s_tags_with_a_tags_file_that_does_not_read_leave_the_answer_accepted_defect():
+    # The defect: an unreadable `run-tags.json` raised out of the final answer's tags step, after the answer was written
+    # and judged, and ended phase 4. The fix: the tags are not kept, one warning names the file, the answer stands.
+    from types import SimpleNamespace
+    from unittest import mock
+
+    import config
+    from services import write_conversation_service
+
+    root = Path(tempfile.mkdtemp())
+    (root / "gateway-review").mkdir()
+    run_tags_service.write_tags(root / "gateway-review", ["gateway"])
+    run_folder = root / "new-run"
+    run_folder.mkdir()
+    (run_folder / output_contract.RUN_TAGS_FILE).write_text("{not json", encoding="utf-8")
+    ctx = SimpleNamespace(paths=SimpleNamespace(output_root=run_folder), log=mock.MagicMock())
+    try:
+        with mock.patch.object(config, "DOCUMENT_ROOT", root), mock.patch.object(config.settings.tags, "name_rules", []), \
+                mock.patch.object(run_tags_service, "_read_local_rules", return_value=[]):
+            write_conversation_service._add_worker_tags(ctx, ["Gateway"])
+        raised = ""
+    except Exception as error:  # noqa: BLE001 (the defect is that it raises)
+        raised = repr(error)
+    warned = " ".join(str(call) for call in ctx.log.warning.call_args_list)
+    harness.check("nothing raises, and one warning names the tags file", not raised and output_contract.RUN_TAGS_FILE in warned,
+                  raised or warned)
+    harness.check("the unreadable file is left as it was",
+                  (run_folder / output_contract.RUN_TAGS_FILE).read_text(encoding="utf-8") == "{not json")
+
+
 def test_a_finished_run_with_no_worker_tags_gets_them_and_one_with_them_is_left():
     import tempfile
     from pathlib import Path

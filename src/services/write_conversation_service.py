@@ -45,6 +45,7 @@ from models.follow_up_outcome import FollowUpOutcome
 from models.reading_errors import ReadArgumentError
 from models.follow_up_spec import FollowUpSpec
 from models.run_context import RunContext
+from models.ui_errors import UnreadableRunTagsError
 from models.write_conversation_state import WriteConversationState
 from models import output_contract
 from models import worker_feedback_vocabulary
@@ -603,9 +604,15 @@ def _add_worker_tags(ctx: RunContext,
     inventory = [tag for tag, _ in run_tags_service.list_tag_inventory([config.DOCUMENT_ROOT,
                                                                         config.WORKSPACE_ROOT / "knowledge"])]
     picked = run_tags_service.match_inventory_tags([str(tag) for tag in tags], inventory, config.settings.tags.worker_tags)
-    if picked:
+    if not picked:
+        return
+    # A tags file that does not read is the owner's to repair: the answer was already judged and stands
+    try:
         held = run_tags_service.apply_tag_changes(ctx.paths.output_root, picked, [])
-        ctx.log.info(f"  the worker's tags: {', '.join(picked)} (the run's tags now: {', '.join(held)})")
+    except UnreadableRunTagsError as error:
+        ctx.log.warning(f"  the worker's tags not kept: {error}")
+        return
+    ctx.log.info(f"  the worker's tags: {', '.join(picked)} (the run's tags now: {', '.join(held)})")
 
 
 def _write_and_judge(ctx: RunContext,
