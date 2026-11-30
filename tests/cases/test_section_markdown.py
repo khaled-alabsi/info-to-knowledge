@@ -977,6 +977,17 @@ def test_a_colon_leading_into_nothing_is_ended_as_the_section_is_read_defect():
     harness.check("the colon at the end is a full stop", texts[-1] == "The last sentence ends here.", str(texts))
 
 
+def test_a_colon_into_nothing_ends_the_paragraph_found_when_an_earlier_one_has_the_same_words_defect():
+    # The defect: the full stop was put on the first paragraph with the same words, so a colon leading into a code
+    # block lost its colon and the one leading into nothing kept it. The fix: the paragraph found is the one changed.
+    markdown = ("The command is:\n\n```\nacmesync tenant go-live\n```\n\n"
+                "The command is:\n\nJonas runs it on Friday.")
+    ended = section_markdown_utils.end_lead_ins_into_nothing(markdown)
+    harness.check("the colon before the code block stays, the colon into nothing is a full stop",
+                  ended == ("The command is:\n\n```\nacmesync tenant go-live\n```\n\n"
+                            "The command is.\n\nJonas runs it on Friday."), ended)
+
+
 def test_a_fenced_unfinished_slide_sentence_is_no_block_defect():
     # A slide's "Gateway tokens are:", its rest a picture, stood fenced as a block of its own. Now such a fence is
     # dropped as the section is read, its ids kept with the block before it

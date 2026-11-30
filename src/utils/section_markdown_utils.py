@@ -66,7 +66,6 @@ _MARKED_LINE = re.compile(rf"^>\s*(?:\*\*(?:{'|'.join((*_CLAIM_KINDS, _SET_ASIDE
 # never touched
 _PARENTHESISED_IDS = re.compile(rf"\((\s*{document_text_utils.ENTRY_ID_PATTERN}"
                                 rf"(?:\s*[,–-]\s*{document_text_utils.ENTRY_ID_PATTERN})*\s*)\)")
-# "on screen" the writer added to a sentence of its own; a quoted label or a diagram keeps it
 # A chapter's own heading line, `### Title (T<chapter>.<heading>)`, and any heading of level 1 to 3, which a chapter
 # holds no other of
 _LISTED_HEADING = re.compile(r"^### .*\((T\d+\.\d+)\)\s*$")
@@ -122,6 +121,8 @@ def _drop_from_closing_markup(markdown: str) -> str:
             return "\n".join(lines[:index]).rstrip()
 
     return markdown
+
+
 # A fence the writer put round markdown: no language, or markdown itself
 _MARKDOWN_FENCES = ("", "markdown", "md")
 # A line that reads as prose: a sentence's end, a list item or a bullet, a table row, a bold line
@@ -130,9 +131,6 @@ _PROSE_LINE = re.compile(r"[.!?:,;)\"']\s*$|^\s*(?:[-*+•]|\d+\.)\s|^\s*\||^\s*
 # every frame its ids cite is a slide (`open_slide_fences`)
 _TEXT_FENCES = ("text", "txt", "plaintext")
 _FRAME_OF_ID = re.compile(r"\bF(\d+)\.\d+")
-# A line that makes a fenced block code: a brace, semicolon, assignment or angle bracket, a shell prompt, an indent
-# of four spaces or a tab, or a line that is one call, `round(3.9)` (a slide's console lines of calls alone were opened
-# as markdown and ran together into one paragraph)
 # What share of a block's lines one earlier block must hold for it to repeat that block: the chapter request names such
 # a block "cite only", and DOCUMENT_SAID_EARLIER refuses it written again; below it the block is written as it stands
 HELD_SHARE = 0.6
@@ -140,13 +138,17 @@ HELD_SHARE = 0.6
 HELD_LINE_LIKENESS = 0.9
 BLOCK_KINDS = ("code", "table", "list")
 _BLOCK_LINE_MARK = re.compile(r"^\s*(?:[>#]+\s*|[-*+]\s+|\d+[.)]\s+)+")
+# A line that makes a fenced block code: a brace, semicolon, assignment or angle bracket, a shell prompt, an indent
+# of four spaces or a tab, or a line that is one call, `round(3.9)` (a slide's console lines of calls alone were opened
+# as markdown and ran together into one paragraph).
 # A ";" before a space and a word is a sentence's (pdf-06: "about the webhook test; Mara will do it by Friday" read
 # a page's sentences as code, and they reached the writer as a block repeating the page's facts), and a winking ";)"
 # ending a slide's line is no code (DEFECTS 658: a talk's "Conclusions" list was kept as a code box for it)
 CODE_MARK = re.compile(r"[{}=<>]|;(?!\s+[A-Za-z]|-?[()]\s*$)|^\s*\$\s|^(?: {4}|\t)|^\s*[A-Za-z_][\w.]*\(.*\)\s*$")
 # A line that makes a block more than sentences: code, a list item, a table row or a fence
 _STRUCTURED_LINE = re.compile(rf"{CODE_MARK.pattern}|^\s*(?:[-*+]\s|\d+[.)]\s|\||```|~~~)")
-_ON_SCREEN = re.compile(r"[ \t]+on (?:the )?screen\b", re.IGNORECASE)
+# "on screen" the writer added to a sentence of its own; a quoted label or a diagram keeps it
+_ON_SCREEN =re.compile(r"[ \t]+on (?:the )?screen\b", re.IGNORECASE)
 # "on screen" right after a form of be or remain is the sentence's own end, never an aside to take out: "… is not on
 # the screen; this is …" became "… is not; this is …" (DEFECTS 367); the narration check judges such a sentence
 _ON_SCREEN_PREDICATE = re.compile(r"\b(?:is|are|was|were|be|been|appears?|stays?|remains?)(?:[ \t]+(?:not|only|still|also))?$",
@@ -512,8 +514,8 @@ def _read_text_block(lines: list[str]) -> dict:
     return {**block, "entry_ids": entry_ids}
 
 
-# A lead-in announces the block under it: one ending in a colon with nothing such under it reads unfinished (DEFECTS 381)
-_TRAILING_IDS = re.compile(r"(\s*\[[^\]]*\])+\s*$")
+# The ids written after a paragraph's last word: "[F2.1]", or several such brackets
+_TRAILING_IDS =re.compile(r"(\s*\[[^\]]*\])+\s*$")
 
 
 def _list_written_blocks(markdown: str) -> list[tuple[str, str]]:
@@ -549,16 +551,20 @@ def _list_written_blocks(markdown: str) -> list[tuple[str, str]]:
     return [(kind, text) for kind, text in blocks if not (kind == "text" and _TRAILING_IDS.fullmatch(text.strip()))]
 
 
-def _list_lead_in_blocks(markdown: str) -> list[str]:
+def _list_lead_in_blocks(markdown: str) -> list[tuple[int, str]]:
     """Each paragraph of the section, as written, that ends in a colon (its ids after it or not) with no code block,
     diagram, table, list, figure or quoted text right under it: a sentence announcing what never follows. Over the
     public runs' 68 such paragraphs, 7 led into nothing (an Open line, the hidden set-aside line, another paragraph, the
-    end). A quote that is no marked line (`> Hi! …`, a comment the screen shows) is a block it leads into."""
+    end). A quote that is no marked line (`> Hi! …`, a comment the screen shows) is a block it leads into. Each comes with
+    where it starts in `markdown`, since two paragraphs can hold the same words."""
 
     blocks = _list_written_blocks(markdown)
     found = []
+    cursor = 0
     for position, (kind, text) in enumerate(blocks):
         text = text.strip()
+        start = markdown.find(text, cursor)
+        cursor = start + len(text)
         if kind != "text" or text.startswith((">", "#", "|", "![")) or _LIST_ITEM.match(text):
             continue
         if not _TRAILING_IDS.sub("", text).rstrip().endswith(":"):
@@ -568,7 +574,7 @@ def _list_lead_in_blocks(markdown: str) -> list[str]:
         is_quote = following.startswith(">") and not _MARKED_LINE.match(following)
         if following_kind == "fence" or is_quote or following.startswith(("|", "![")) or _LIST_ITEM.match(following):
             continue
-        found.append(text)
+        found.append((start, text))
 
     return found
 
@@ -576,7 +582,7 @@ def _list_lead_in_blocks(markdown: str) -> list[str]:
 def list_lead_ins_into_nothing(markdown: str) -> list[str]:
     """The end of each paragraph that ends in a colon with nothing under it (`_list_lead_in_blocks`)."""
 
-    return [_TRAILING_IDS.sub("", text).rstrip()[-80:] for text in _list_lead_in_blocks(markdown)]
+    return [_TRAILING_IDS.sub("", text).rstrip()[-80:] for _start, text in _list_lead_in_blocks(markdown)]
 
 
 def drop_unfinished_fences(markdown: str) -> str:
@@ -607,9 +613,10 @@ def end_lead_ins_into_nothing(markdown: str) -> str:
     sentence announcing a block that was never written is a whole sentence once it ends. Refused instead, the chapter
     was asked again for a stop, four accepted parts of one talk on a resume (DEFECTS 381, 394)."""
 
-    for text in _list_lead_in_blocks(markdown):
+    # From the last to the first, so each change leaves the earlier paragraphs where they were found
+    for start, text in reversed(_list_lead_in_blocks(markdown)):
         bare = _TRAILING_IDS.sub("", text).rstrip()
-        markdown = markdown.replace(text, bare[:-1].rstrip() + "." + text[len(bare):], 1)
+        markdown = markdown[:start] + bare[:-1].rstrip() + "." + text[len(bare):] + markdown[start + len(text):]
 
     return markdown
 
