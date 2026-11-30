@@ -495,9 +495,11 @@ def _check_personal_values_masked(paths: RunPaths,
             continue
         # Read with no confidence floor: a missed address leaks, a false one costs a mask
         words = text_detection_service.find_words(paths.output_root / str(cut["file"]), min_confidence=0)
-        personal_values = ([word for word in words if document_text_utils.PERSONAL_EMAIL.search(word["text"]) or _CUT_SHORT_EMAIL.search(word["text"])]
-                           + [word for word in words if _is_record_number(word["text"].strip())
-                              and not _is_hex_listing(words)]
+        is_hex_listing = _is_hex_listing(words)
+        emails = [word for word in words
+                  if document_text_utils.PERSONAL_EMAIL.search(word["text"]) or _CUT_SHORT_EMAIL.search(word["text"])]
+        record_numbers = [word for word in words if _is_record_number(word["text"].strip()) and not is_hex_listing]
+        personal_values = (emails + record_numbers
                            + _find_named_people(words) + _find_quoted_people(words) + _find_listed_people(words))
         if len(personal_values) > MOST_PERSONAL_TO_MASK:
             report.add("DOCUMENT_IMAGE_PERSONAL_UNMASKED",
@@ -563,7 +565,8 @@ def _check_text_cut_off(paths: RunPaths,
             continue
         # The cut tool's own measures of an edge through content, which it warned of and the writer placed past: the
         # right half of a photo, its left edge through 18 marks, went in captioned "a full photograph" (DEFECTS 360)
-        sides = [side for side, _ in frame_region_utils.list_lines_cut_at_sides(rect, look.get("words") or [])]
+        cut_lines = frame_region_utils.list_lines_cut_at_sides(rect, look.get("words") or []) if rect else []
+        sides = [side for side, _ in cut_lines]
         if sides:
             report.add("DOCUMENT_IMAGE_TEXT_CUT_OFF",
                        f"{slug}: the {', '.join(dict.fromkeys(sides))} edge of {image.get('cut')} runs through a line "
@@ -1227,11 +1230,11 @@ def judge_section(paths: RunPaths,
                        "not added")
 
     report.mark_ran("DOCUMENT_PARAGRAPH_UNSOURCED")
-    unsourced = [paragraph.get("text") or "" for paragraph in paragraphs if not paragraph.get("entry_ids")]
-    if unsourced:
+    unsourced_paragraph_texts = [paragraph.get("text") or "" for paragraph in paragraphs if not paragraph.get("entry_ids")]
+    if unsourced_paragraph_texts:
         # Each block is quoted, so the worker knows which one (2026-09-30: a worker told only "a paragraph" looked for it
         # among its paragraphs, and the block was two lines of its own that no instruction asked for)
-        quoted = "; ".join(repr(_shorten_to_first_words(text)) for text in unsourced)
+        quoted = "; ".join(repr(_shorten_to_first_words(text)) for text in unsourced_paragraph_texts)
         report.add("DOCUMENT_PARAGRAPH_UNSOURCED", f"{slug}: these blocks name no entry id: {quoted}",
                    fix="end every paragraph, list and table with the ids of the entries it rests on, in brackets, "
                        "such as [F<frame>.<note>, S<line>]; a code block's ids stand alone on the line right after its closing fence; "
@@ -1285,17 +1288,17 @@ def judge_section(paths: RunPaths,
 
     claims = [block for block in blocks if block["kind"] in _CLAIM_MARKERS]
     report.mark_ran("DOCUMENT_CLAIM_UNSOURCED")
-    unsourced = [claim for claim in claims if not claim.get("entry_ids")]
-    if unsourced:
+    unsourced_claims = [claim for claim in claims if not claim.get("entry_ids")]
+    if unsourced_claims:
         # The line is quoted with its marker: a set-aside line was called "a decision, an action item or an open point",
         # and the worker, who had written none, could not find it (2026-10-02)
         named = "; ".join(f"'> **{_CLAIM_MARKERS[claim['kind']]}:** {_shorten_to_first_words(str(claim.get('text') or ''))}'"
-                          for claim in unsourced)
+                          for claim in unsourced_claims)
         # What is wrong is said as it is: a line that ended "…: F20.3, F21.4" was told it named no entry id, and the
         # worker, which had named ten, rewrote the sentence twice without ever moving them into brackets (2026-10-07)
-        outside = [claim for claim in unsourced
+        outside = [claim for claim in unsourced_claims
                    if document_text_utils.find_entry_ids(str(claim.get("text") or ""))]
-        wrong = ("these marked lines name their entry ids outside the brackets" if len(outside) == len(unsourced)
+        wrong = ("these marked lines name their entry ids outside the brackets" if len(outside) == len(unsourced_claims)
                  else "these marked lines name no entry id in brackets")
         report.add("DOCUMENT_CLAIM_UNSOURCED", f"{slug}: {wrong}: {named}",
                    fix="end every marked line (decision, action item, open point, set aside) with the ids of the entries "
@@ -1455,9 +1458,11 @@ def judge_section(paths: RunPaths,
         own_lines = [line for line in (str(held).splitlines()) if line.strip()]
         ordered = [line for raw in own_lines for line in section_markdown_utils.list_block_lines(raw)]
         added = list_added_block_lines(ordered, earlier_blocks)
-        first = next((line.strip() for line in own_lines if line.strip() and not line.strip().startswith("```")), "")[:60]
+        first_line = next((line.strip() for line in own_lines if line.strip() and not line.strip().startswith("```")), "")
+        first = _shorten_to_first_words(first_line)
+        added_quotes = "; ".join(repr(_shorten_to_first_words(line)) for line in added[:5])
         report.add("DOCUMENT_SAID_EARLIER", f"{slug}: the block beginning {first!r} repeats a block an earlier section "
-                   f"already holds" + (f"; it adds only: {'; '.join(repr(line[:60]) for line in added[:5])}" if added
+                   f"already holds" + (f"; it adds only: {added_quotes}" if added
                                        else ", and adds nothing"),
                    fix=("write only the lines it adds, as a block of their own with the block's ids, and say in a "
                         "sentence that they join the earlier one" if added else
@@ -1480,8 +1485,8 @@ def judge_section(paths: RunPaths,
     report.mark_ran("DOCUMENT_LIST_REPEATS_PROSE")
     for list_text, paragraph_text in document_text_utils.find_lists_restating_prose(section.get("paragraphs") or []):
         report.add("DOCUMENT_LIST_REPEATS_PROSE",
-                   f"{slug}: the list beginning {list_text.splitlines()[0].strip()[:60]!r} says again what the paragraph "
-                   f"beginning {paragraph_text.strip()[:60]!r} says",
+                   f"{slug}: the list beginning {_shorten_to_first_words(list_text.splitlines()[0].strip())!r} says "
+                   f"again what the paragraph beginning {_shorten_to_first_words(paragraph_text.strip())!r} says",
                    fix="keep one of the two: drop the list and add its ids to the paragraph's brackets, or drop the "
                        "paragraph's sentences the list holds and add their ids to the list's brackets")
 
@@ -1646,8 +1651,7 @@ def validate_needed_screenshots(paths: RunPaths,
     written = [path.stem for path in sections_dir.glob("*.md")] if sections_dir.is_dir() else []
     images = [image for other in written for image in document_file_service.read_section(paths, other).get("images") or []]
     # `written` holds this heading's own section once it is written, so its images are counted once
-    all_images = images
-    placed_cuts = [str(image.get("cut") or "") for image in all_images]
+    placed_cuts = [str(image.get("cut") or "") for image in images]
     placed = {str((cuts.get(cut_id) or {}).get("frame") or "") for cut_id in placed_cuts}
     dispositions = _read_frame_dispositions(store, chapter_slug)
     replacements, left_out = dispositions.replaced, dispositions.left_out
@@ -1992,13 +1996,14 @@ def check_text(report: ValidationReport,
                subject: str,
                text: str,
                repeat_text: str | None = None,
-               parts: TextCheckContext | None = None) -> None:
-    """The six things no text phase 4 writes may hold. `repeat_text` is the part of it a claim may not be said twice in,
-    all of `text` when None; an empty string checks no repetition, for lists that restate the prose on purpose."""
+               context: TextCheckContext | None = None) -> None:
+    """The seven things no text phase 4 writes may hold. `repeat_text` is the part of it a claim may not be said twice
+    in, all of `text` when None; an empty string checks no repetition, for lists that restate the prose on purpose."""
 
+    context = context or TextCheckContext()
     report.mark_ran("DOCUMENT_TIMESTAMP")
     # A time a note holds is the note's content: the writer is never shown a position in the recording (DEFECTS 379)
-    note_times = parts.note_times if parts else frozenset()
+    note_times = context.note_times
     timestamps = [time for time in document_text_utils.find_timestamps(text) if time not in note_times]
     if timestamps:
         report.add("DOCUMENT_TIMESTAMP", f"{subject}: the text holds a clock time: {', '.join(timestamps)}",
@@ -2022,10 +2027,9 @@ def check_text(report: ValidationReport,
     report.mark_ran("DOCUMENT_BANNED_PHRASE")
     # A block copied from the screen as it stands keeps the screen's words: a slide's list "Network protocol with
     # Frame serial numbers" was asked for as it stands and refused for "frame" (froscon 3211 chapter 2, DEFECTS 293)
-    parts = parts or TextCheckContext()
-    places = parts.places
+    places = context.places
     prose = text
-    for block in parts.screen_blocks:
+    for block in context.screen_blocks:
         prose = prose.replace(block, "")
     phrases = document_text_utils.find_banned_phrases(prose)
     if phrases:

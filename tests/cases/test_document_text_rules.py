@@ -526,6 +526,17 @@ def test_a_rate_its_notes_never_give_per_that_time_is_named_defect():
                   document_text_utils.find_units_unstated("Two frames per second.", notes) == [], "")
 
 
+def test_a_3d_view_is_no_number_of_days_defect():
+    # The defect: "the 3D view" over notes holding a bare 3 ("step 3") was refused as 3 days the notes never give.
+    # The fix: a one-letter time unit counts only in lower case ("3d", "4h", "30s"); "3D" and "2D" are dimensions.
+    notes = "Step 3 of the AcmeSync setup opens a three-dimensional view on page 2."
+    for text in ("The 3D view of the Gateway.", "A 2D chart beside it."):
+        found = document_text_utils.find_units_unstated(text, notes)
+        harness.check(f"{text!r} names no unit", found == [], str(found))
+    found = document_text_utils.find_units_unstated("It waits 3d before retrying.", notes)
+    harness.check("a lower-case '3d' is still read as days", found == ["3d"], str(found))
+
+
 def test_a_figure_fact_from_the_page_alone_is_a_page_fact_defect():
     # A figure's facts restated its page's sentences reworded, which a word-for-word match let through (DEFECTS 529). A
     # fact with half its words from the page and none on the figure is the page's; one naming a figure label is not

@@ -409,7 +409,8 @@ def list_lines_cut_at_sides(rect: list[int],
             continue
         if x0 < rect[0] < x1 and not _is_in_pane_gap(line, rect[0]):
             crossed.append(("left", line))
-        elif x0 < rect[2] < x1 and not _is_in_pane_gap(line, rect[2]):
+        # Not `elif`: a line wider than the cut is cut by both edges, and naming one left the worker to be refused again
+        if x0 < rect[2] < x1 and not _is_in_pane_gap(line, rect[2]):
             crossed.append(("right", line))
 
     return crossed

@@ -879,12 +879,12 @@ def test_a_block_copied_from_the_screen_keeps_the_screen_words_defect():
     block = "- Own network protocol with Frame serial numbers and CRC checksum"
     report = ValidationReport(subject="heading-002-1")
     document_validator.check_text(report, "heading-002-1", f"The gateway speaks its own protocol [F9.1].\n\n{block}",
-                                  parts=TextCheckContext(screen_blocks=[block]))
+                                  context=TextCheckContext(screen_blocks=[block]))
     harness.check("the screen's word passes", "DOCUMENT_BANNED_PHRASE" not in [f.code for f in report.findings],
                   str([f.detail for f in report.findings]))
     report = ValidationReport(subject="heading-002-1")
     document_validator.check_text(report, "heading-002-1", f"The frame shows the protocol [F9.1].\n\n{block}",
-                                  parts=TextCheckContext(screen_blocks=[block]))
+                                  context=TextCheckContext(screen_blocks=[block]))
     harness.check("the writer's own word is still refused", "DOCUMENT_BANNED_PHRASE" in [f.code for f in report.findings])
 
 

@@ -1478,6 +1478,9 @@ def find_units_unstated(text: str,
     stated ={_read_number_value(match.group(1)) for match in _BARE_NUMBER.finditer(source_text)}
     found = []
     for match in _TIMED.finditer(text):
+        # A one-letter time unit is written in lower case: "3D" and "2D" are dimensions, never days (DEFECTS 773)
+        if len(match.group(2)) == 1 and match.group(2).isupper():
+            continue
         value, unit = _read_number_value(match.group(1)), _UNIT_OF[match.group(2).casefold()]
         if value in stated and unit not in stated_units.get(value, set()):
             found.append(match.group(0))

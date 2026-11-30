@@ -1128,6 +1128,20 @@ def test_a_placed_cut_whose_edge_runs_through_text_is_rejected():
         harness.check(f"{cut} rejected: {is_rejected}", ("DOCUMENT_IMAGE_TEXT_CUT_OFF" in codes) == is_rejected, str(codes))
 
 
+def test_a_placed_cut_with_no_rectangle_on_a_frame_with_read_words_is_judged_defect():
+    # The defect: a cut stored with no rectangle (a PDF figure's) on a frame whose look held words crashed the chapter's
+    # check with a TypeError. The fix: the side-edge measure runs only on a cut that has a rectangle, as the others do.
+    paths = fx.make_paths()
+    words = [{"text": "Gateway", "box": [600, 100, 700, 120], "block": 1, "line": 1}]
+    document_file_service.write_image_store(paths, {
+        "looks": {"figure-003": {"width": 960, "height": 540, "words": words}},
+        "cuts": {"cut-001": {"frame": "figure-003", "lookRect": None}}})
+    report = ValidationReport(subject="heading-001-1")
+    document_validator._check_text_cut_off(paths, "heading-001-1", {"images": [{"cut": "cut-001"}]}, report)
+    harness.check("the cut is not refused", "DOCUMENT_IMAGE_TEXT_CUT_OFF" not in harness.codes(report),
+                  str(report.findings))
+
+
 def test_a_placed_cut_whose_edge_crosses_marks_with_no_word_is_named_and_never_refused_defect():
     # A chapter part spent its 40 calls cutting and undoing one dense form, every edge it tried crossing 10 to 39 marks
     # (DEFECTS 705). Now marks an edge crosses are a console note; an edge through a line of words is still refused
@@ -1399,6 +1413,14 @@ def test_a_line_the_cut_s_side_edge_runs_through_is_named():
                   [(side, line["text"]) for side, line in crossed] == [("left", "else:")], str(crossed))
     harness.check("a cut holding every line whole names nothing",
                   frame_region_utils.list_lines_cut_at_sides([100, 180, 560, 340], words) == [], "")
+
+
+def test_a_line_both_side_edges_run_through_is_named_for_both_defect():
+    # The defect: a wide code line crossing both edges of a narrow cut was named for its left edge only, so the worker
+    # moved one edge and was refused again for the other. The fix: each side an edge crosses is named.
+    words = [{"text": "gateway.restart(force=True)", "block": 1, "line": 1, "box": [100, 200, 600, 214]}]
+    crossed = frame_region_utils.list_lines_cut_at_sides([200, 180, 400, 340], words)
+    harness.check("both edges are named", [side for side, _ in crossed] == ["left", "right"], str(crossed))
 
 
 def test_an_edge_between_a_sidebar_and_the_content_beside_it_cuts_no_line_defect():
