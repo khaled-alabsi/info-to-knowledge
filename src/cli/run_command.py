@@ -325,6 +325,11 @@ def _record_run_outcome(ctx: RunContext,
     _log_run_totals(ctx, final, calls_before, is_audio)
     phases = final.get("phases", {})
     blocked = final.get("blocked", [])
+    # A drain or a stop between two batches of phase 3 ends the graph with no block and no failure: the run is stopped
+    if final.get("is_drained"):
+        store.set_status("interrupted")
+
+        return run_job.EXIT_INTERRUPTED
     if "failed" in phases.values():
         store.set_status("failed")
 

@@ -26,7 +26,7 @@ AGREED_HEADING = "Agreed"
 NOT_SETTLED_HEADING = "Not settled"
 # heading -> the key its lines are kept under, in the order the document lists them
 SECTION_KEYS = {AGREED_HEADING: "agreed", NOT_SETTLED_HEADING: "not_settled"}
-_IDS = re.compile(r"\s*\[(S\d{4}(?:\s*,\s*S\d{4})*)\]\s*$")
+_IDS = re.compile(r"\s*\[(S\d{4,}(?:\s*,\s*S\d{4,})*)\]\s*$")
 
 
 def _read_item(text: str) -> dict[str, Any]:

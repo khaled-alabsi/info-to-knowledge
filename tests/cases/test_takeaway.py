@@ -113,6 +113,14 @@ def test_the_takeaway_is_read_back_and_rendered_with_or_without_its_ids():
                   .parse_takeaway(GOOD.replace("## Not settled", "## Discussion"))[1])
 
 
+def test_a_takeaway_line_citing_a_line_past_s9999_keeps_its_ids_defect():
+    # The defect: a recording of 10,000 or more spoken lines numbers them S10000 on, and the takeaway reader took only
+    # four digits, so a line citing [S10000] kept its brackets in the text and no id. The fix: ids of any length.
+    parsed, why = takeaway_markdown_utils.parse_takeaway(GOOD.replace("[S0001, S0003]", "[S9999, S10000]"))
+    harness.check("the line keeps its two ids", why == "" and parsed["agreed"] == [
+        {"text": "The build badge is blue.", "ids": ["S9999", "S10000"]}], str(parsed and parsed["agreed"]))
+
+
 def test_the_check_wants_every_line_cited_with_lines_of_the_transcript():
     harness.check("a good takeaway passes", _validate(GOOD) == set(), str(_validate(GOOD)))
     harness.check("a line with no ids", "TAKEAWAY_LINE_UNCITED" in _validate(GOOD.replace(" [S0001, S0003]", "")))
