@@ -92,6 +92,21 @@ def test_a_phase_given_another_model_is_built_and_printed_with_it():
     _with_small_model(check)
 
 
+def test_models_prints_a_large_seed_as_it_is_written_defect():
+    # The defect: `models` printed a seed of 123456789 as "seed=1.23457e+08", so the line read back was not the value
+    # sent. The fix: a whole number is printed as it is, a fraction as before.
+    def check():
+        config.settings.models["acme-small"] = config.ModelSettings(spec="lmstudio:acme-small-vl",
+                                                                    sampling={"seed": 123456789, "min_p": 0.05})
+        config.settings.phase_models = {"frames_processing": "acme-small"}
+        chat_model_service.get_model.cache_clear()
+        line = next(line for line in run_operations_service.describe_models().lines if "frames_processing" in line)
+        harness.check("the seed is printed whole, the fraction as before",
+                      "seed=123456789" in line and "min_p=0.05" in line, line)
+
+    _with_small_model(check)
+
+
 def test_a_phase_named_for_a_model_that_is_not_configured_is_refused_by_name_everywhere():
     def check():
         config.settings.phase_models = {"frames_processing": "no-such-model"}

@@ -667,7 +667,9 @@ def describe_models() -> OperationResult:
     for row in rows:
         source = "explicit" if row["explicit"] else "default"
         # The sampling beyond the temperature, printed only when set, so a model without it reads as before
-        sampling = "  ".join(f"{key}={setting:g}" for key, setting in {"top_p": row["top_p"], **row["sampling"]}.items()
+        # A whole number as it is written: `:g` printed a seed of 123456789 as 1.23457e+08 (DEFECTS 783)
+        sampling = "  ".join(f"{key}={setting if isinstance(setting, int) else format(setting, 'g')}"
+                             for key, setting in {"top_p": row["top_p"], **row["sampling"]}.items()
                              if setting is not None)
         lines.append(f"  {row['phase']:{phase_width}}  {row['name']:{name_width}}  {row['provider']}:{row['model']}"
                      f"   temp={row['temperature']}  num_ctx={row['num_ctx']}{'  ' + sampling if sampling else ''}"
