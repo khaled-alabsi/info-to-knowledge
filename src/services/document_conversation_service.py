@@ -279,9 +279,12 @@ def write_part_in_conversation(state: WriteConversationState,
         chapter_ids = [entry_id for section in inputs.get("sections") or [] for entry_id in section.get("entryIds") or []]
         elsewhere = write_reading_service.describe_tags_elsewhere(state.reading, chapter_ids)
         text += _render_link_targets(state) + (f"\n\n{elsewhere}" if elsewhere else "")
-        if state.reading.illustration is not None:
-            state.reading = dataclasses.replace(
-                state.reading, illustration=dataclasses.replace(state.reading.illustration, chapter=slug))
+    # A frame decided in this follow-up belongs to its chapter, or to none: a summary's leave_out filed under the chapter
+    # asked before it would be taken back by that chapter's reset
+    if state.reading.illustration is not None:
+        chapter = slug if job_kind == CHAPTER_KIND else ""
+        state.reading = dataclasses.replace(
+            state.reading, illustration=dataclasses.replace(state.reading.illustration, chapter=chapter))
 
     # STEP 3: asked, and its outcome recorded
     document_file_service.write_follow_up_request(ctx.paths, slug, text)

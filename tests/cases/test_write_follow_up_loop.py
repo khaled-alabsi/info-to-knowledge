@@ -22,6 +22,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from models.starting_messages_spec import StartingMessagesSpec
 from models.conversation_limits_spec import ConversationLimitsSpec
 from models.follow_up_spec import FollowUpSpec
+from models.illustration_context import IllustrationContext
 from models.part_writing_context import PartWritingContext
 from models.run_context import RunContext
 from models.run_identity import RunIdentity
@@ -252,6 +253,24 @@ def test_the_agenda_gives_the_reading_tools_their_steps_and_a_part_is_asked_thro
                                {"slug": "executive-summary-draft", "moments": [], "maxWords": 500})
     harness.check("asked again, it is kept from disk without a call", again and session.model.call_count == 1,
                   str(session.model.call_count))
+
+
+def test_a_frame_left_out_in_the_summary_after_a_chapter_is_filed_under_no_chapter_defect():
+    # The defect: the frame tools' chapter was set only when a chapter was asked, so a frame left out while the
+    # executive summary was written was filed under the chapter asked before it. The fix: every follow-up sets it.
+    session = _build_session(fakes.tool_call("leave_out", frame="frame-001", reason="The text already says it."),
+                             fakes.tool_call("submit_executive_summary_draft", **GOOD))
+    session.reading = dataclasses.replace(session.reading, illustration=IllustrationContext(
+        paths=session.ctx.paths, video_path=session.ctx.paths.repository / "meeting.mp4",
+        frames={"frame-001": {"slug": "frame-001", "record": {}}}, min_cut_pixels=200, chapter="chapter-03"))
+    writing = PartWritingContext(ctx=session.ctx, write_part=functools.partial(
+        document_conversation_service.write_part_in_conversation, session))
+    writing.write_part("executive_summary_draft", "executive-summary-draft",
+                       document_file_service.build_executive_summary_draft_path(session.ctx.paths),
+                       {"slug": "executive-summary-draft", "moments": [], "maxWords": 500})
+    left_out = document_file_service.read_image_store(session.ctx.paths).get("leftOut") or []
+    harness.check("the frame is recorded under no chapter", [record["chapter"] for record in left_out] == [""],
+                  str(left_out))
 
 
 def test_an_answer_kept_from_disk_after_a_block_is_recorded_accepted():

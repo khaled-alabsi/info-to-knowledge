@@ -482,6 +482,17 @@ def test_the_batch_just_before_is_named_among_the_earlier_titles_defect():
                   "- Partner token exchange (the batch just before this one" in text and text.count("just before") == 1, text)
 
 
+def test_a_chapter_s_start_ids_name_its_prepared_notes_defect():
+    # The defect: an audio recording's prepared notes (P2.1.1) were left out of the ids a chapter's headings may start
+    # at, though the notes print them. The fix: the list reads every id kind the notes print, with one pattern.
+    context = WriteReadingContext(paths=fx.make_paths(), moments=[], point_starts=[0.0], frame_items={},
+                                  frame_records={}, read_chars=4000, notes_chars=100, read_budget=10,
+                                  note_sections=[(0.0, "## 0:00 · Items: Export\n- P2.1.1 What was said: Jonas showed"
+                                                       " the AcmeSync export (paragraphs S0001, S0002)")])
+    ids = write_reading_service.list_chapter_ids(context, 1)
+    harness.check("the prepared note and its speech lines are named", ids == ["P2.1.1", "S0001", "S0002"], str(ids))
+
+
 def test_read_notes_takes_a_chapter_given_as_text():
     """A host's tool parser sent every chapter as text ("1"), and every chapter read empty (2026-10-03)."""
 

@@ -9,11 +9,10 @@ its size limit, and survives every compaction of the conversation.
 
 from __future__ import annotations
 
-import re
-
 from typing import Any
 
 from utils import document_heading_utils
+from utils import document_text_utils
 from models.reading_errors import ReadArgumentError
 from models.write_read_result import WriteReadResult
 from models.write_reading_context import WriteReadingContext
@@ -29,7 +28,8 @@ from utils import clock_utils
 from utils import reading_tool_utils
 from utils import screenshot_suggestion_utils
 
-__all__ = ["build_reading_moments", "run_read", "describe_tags_elsewhere", "count_chapter_chunks", "describe_suggestion", "estimate_chapter_read_tokens"]
+__all__ = ["build_reading_moments", "run_read", "describe_tags_elsewhere", "count_chapter_chunks", "describe_suggestion",
+           "estimate_chapter_read_tokens", "list_chapter_ids"]
 
 _NOT_CHAPTERS = (*document_heading_utils.list_every("executive_summary"), *document_heading_utils.list_every("agenda"),
                  *document_heading_utils.list_every("contents"))
@@ -373,16 +373,13 @@ def estimate_chapter_read_tokens(context: WriteReadingContext,
     return round(_count_chapter_characters(context, chapter) / chars_per_token)
 
 
-_PRINTED_ID = re.compile(r"\b(?:F\d+\.\d+|S\d{4,})\b")
-
-
 def list_chapter_ids(context: WriteReadingContext,
                      chapter: int) -> list[str]:
-    """Every note and speech line id the notes file prints in one chapter, in the order printed, once each: what a
-    heading of that chapter may start at."""
+    """Every frame note, speech line and prepared note id the notes file prints in one chapter, in the order printed,
+    once each: what a heading of that chapter may start at."""
 
-    return list(dict.fromkeys(match.group(0) for text in _list_chapter_sections(context, chapter)
-                              for match in _PRINTED_ID.finditer(text)))
+    return list(dict.fromkeys(entry_id for text in _list_chapter_sections(context, chapter)
+                              for entry_id in document_text_utils.find_entry_ids(text)))
 
 
 def count_chapter_chunks(context: WriteReadingContext,

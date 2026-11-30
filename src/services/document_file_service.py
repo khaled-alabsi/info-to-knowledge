@@ -27,10 +27,11 @@ __all__ = [
     "write_outline", "write_contents", "write_section", "write_parts", "write_summary", "write_image_store",
     "write_chapter_submission", "write_follow_up_request", "write_draft_headings", "write_executive_summary_draft",
     "write_agent_notes", "write_meeting_notes", "write_follow_up_record", "remove_follow_up_records", "clear_document_parts",
+    "write_chapter_part_count",
     # reads
     "read_outline", "read_contents", "read_section", "read_parts", "read_summary", "read_image_store", "list_cuts_in_use",
     "read_chapter_submission", "read_draft_headings", "read_executive_summary_draft", "read_agent_notes", "read_follow_up_records",
-    "list_follow_up_steps", "find_quote_sources",
+    "list_follow_up_steps", "find_quote_sources", "read_chapter_part_counts", "find_other_side_sources",
     # names
     "CHAPTER_NAME_PATTERN", "DRAFT_HEADINGS_DIR_NAME", "CHAPTERS_DIR_NAME", "REQUESTS_DIR_NAME",
     "SECTIONS_DIR_NAME", "OUTLINES_DIR_NAME", "SECTION_SLUG_PATTERN", "EXECUTIVE_SUMMARY_DRAFT_SLUG", "PARTS_SLUG",
