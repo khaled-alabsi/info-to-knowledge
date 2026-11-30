@@ -120,6 +120,32 @@ def test_the_rule_set_is_refused_when_a_rule_is_short_or_about_a_meeting():
     harness.check("and no file at all is refused by its name", "CRITIQUE_COLLECTION_MISSING" in missing, str(missing))
 
 
+def test_a_rule_set_with_every_group_dropped_is_accepted_defect():
+    # The defect: the model dropped every group, as the instruction allows, and the program wrote a file with no rule
+    # and no "Nothing to criticise", which the check then refused as unreadable. The fix: such a file says that heading.
+    ctx = _load_context()
+    groups = critique_collection_service.group_rules([{**ARROW, "batch": "frames-000-001"}])
+    critique_collection_service.write_rule_set(ctx.paths, groups, {})
+    codes = harness.codes(item_validator.validate_critique_collection_record(ctx.paths, [ARROW["name"]]))
+    harness.check("the rule set is accepted", not codes, str(codes))
+    text = critique_collection_service.build_rule_set_path(ctx.paths).read_text(encoding="utf-8")
+    harness.check("and says how many groups were dropped", "1 dropped" in text, text)
+
+
+def test_a_frame_two_rules_name_is_counted_once_defect():
+    # The defect: two rules of one group naming frame 5 made the rule set say "2 frames" for one frame, and two merged
+    # groups seen on the same frame added up the same way. The fix: a group counts the distinct frames it was seen on.
+    rules = [{**ARROW, "frames": [5], "batch": "frames-004-005"},
+             {**ARROW, "name": ARROW["name"] + ".", "frames": [5], "batch": "frames-004-005"},
+             {**TABLE, "frames": [5, 6], "batch": "frames-004-005"}]
+    groups = critique_collection_service.group_rules(rules)
+    harness.check("one group, one frame", {group["name"]: group["frames"] for group in groups}[ARROW["name"]] == 1,
+                  str(groups))
+    merged, _ = critique_collection_service.merge_worded_groups(groups, [{"name": "Group 1 and 2: a frame's content is "
+                                                                                 "outlined only in part"}])
+    harness.check("two groups merged on frame 5 count frames 5 and 6", merged[0]["frames"] == 2, str(merged[0]))
+
+
 def test_the_phase_is_held_by_its_switch_and_by_anything_blocked_before_it():
     ctx = _load_context()
     _write_critiques(ctx, ("frames-000-001", [ARROW]))

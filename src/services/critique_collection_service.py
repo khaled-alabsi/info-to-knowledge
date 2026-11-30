@@ -101,12 +101,15 @@ def group_rules(rules: list[dict[str, Any]]) -> list[dict[str, Any]]:
         name = str(rule.get("name") or "").strip()
         group = next((entry for entry in groups if _is_same_rule(entry["name"], name)), None)
         if group is None:
-            group = {"name": name, "wordings": [], "batches": [], "frames": 0}
+            group = {"name": name, "wordings": [], "batches": [], "frame_numbers": [], "frames": 0}
             groups.append(group)
         group["wordings"].append({field: str(rule.get(field) or "") for field in critique_record.RULE_LINES})
         if rule.get("batch") and rule["batch"] not in group["batches"]:
             group["batches"].append(rule["batch"])
-        group["frames"] += len(critique_markdown_utils.list_rule_frames(rule))
+        # Each frame once: two rules of one group naming frame 5 were counted as 2 frames (DEFECTS 780)
+        group["frame_numbers"] = list(dict.fromkeys([*group["frame_numbers"],
+                                                     *critique_markdown_utils.list_rule_frames(rule)]))
+        group["frames"] = len(group["frame_numbers"])
 
     # A stable sort: ties keep the order the batches ran in
     return sorted(groups, key=lambda group: (-len(group["batches"]), -group["frames"]))
@@ -155,10 +158,12 @@ def merge_worded_groups(groups: list[dict[str, Any]],
             continue
         taken.update(positions)
         first = groups[positions[0]]
+        frame_numbers = list(dict.fromkeys(number for position in positions
+                                           for number in groups[position].get("frame_numbers") or []))
         group = {"name": first["name"], "wordings": [wording for position in positions
                                                      for wording in groups[position]["wordings"]],
                  "batches": list(dict.fromkeys(batch for position in positions for batch in groups[position]["batches"])),
-                 "frames": sum(groups[position]["frames"] for position in positions)}
+                 "frame_numbers": frame_numbers, "frames": len(frame_numbers)}
         merged[positions[0]] = group
         worded[group["name"]] = {**rule, "name": rest}
     # The groups no rule took stay as they are, so the file can say how many were dropped
@@ -203,7 +208,11 @@ def render_rule_set(groups: list[dict[str, Any]],
     wording the model gave it. A group the model dropped is left out, and the file says how many it dropped."""
 
     kept = [group for group in groups if group["name"] in worded]
-    lines = [f"# {critique_record.CRITIQUE_TITLE}: the anti-patterns of this run", ""]
+    # Keeping no group is a real answer, so the file says so: with no rule and no such heading it was read back as
+    # unreadable and phase 6 blocked (DEFECTS 779)
+    title = (f"{critique_record.CRITIQUE_TITLE}: the anti-patterns of this run" if kept
+             else critique_record.NOTHING_TO_CRITICISE_TITLE)
+    lines = [f"# {title}", ""]
     kept_batches = {batch for group in kept for batch in group["batches"]}
     lines.append(f"{_render_count(len(kept), 'rule', 'rules')} from {_render_count(len(kept_batches), 'batch', 'batches')}"
                  + (f", {len(groups) - len(kept)} dropped as one meeting's content" if len(groups) > len(kept) else "")
