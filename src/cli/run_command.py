@@ -550,7 +550,11 @@ def _queue_on_server(args: argparse.Namespace) -> int:
         build_phase_request(args)  # refused here as `run` would refuse it; its request is not needed
         read_input_range(args)
         paths = resolve_paths(args)
-    except BadTarget as error:
+        # The speed is sent as the page sends it, each changed setting read by its kind; a wrong one is refused here,
+        # as `run` refuses it (DEFECTS 758)
+        speed_changes = dict(run_speed_service.parse_speed_setting(pair)
+                             for pair in getattr(args, "speed_settings", []))
+    except (BadTarget, ValueError) as error:
         args.logger.error(str(error))
 
         return 2
@@ -565,7 +569,8 @@ def _queue_on_server(args: argparse.Namespace) -> int:
             "knowledge_filter_model": getattr(args, "knowledge_filter_model", ""),
             "range_start": getattr(args, "range_start", ""), "range_end": getattr(args, "range_end", ""),
             "range_pages": getattr(args, "range_pages", ""),
-            "phase_models": phase_models, "workflow": args.workflow, "provider_set": getattr(args, "provider_set", "")}
+            "phase_models": phase_models, "workflow": args.workflow, "provider_set": getattr(args, "provider_set", ""),
+            "speed_preset": getattr(args, "speed_preset", ""), "speed_settings": speed_changes}
     try:
         jobs = server_client_service.call_server("POST", "/jobs", json=body)
     except RuntimeError as error:
@@ -1053,8 +1058,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         # before anything reads them, so a resume runs as the run began. The folder keeps a new one only in step 2, once
         # nothing can refuse the run: written here, a refused resume under a renamed folder's old name made an empty
         # folder of that name, which the page listed as an unfinished run (DEFECTS 718)
-        chosen_speed = choose_speed(paths.output_root, getattr(args, "speed_preset", ""),
-                                    getattr(args, "speed_settings", []))
+        try:
+            chosen_speed = choose_speed(run_folder=paths.output_root,
+                                        preset=getattr(args, "speed_preset", ""),
+                                        pairs=getattr(args, "speed_settings", []))
+        except ValueError as exc:
+            raise BadTarget(str(exc)) from exc
         # A new video run nobody chose a speed for takes the default preset (the owner: Balanced); a run that began
         # without one keeps running as it began
         if chosen_speed is None and _is_new_video_run(paths, video):
@@ -1093,6 +1102,16 @@ def cmd_run(args: argparse.Namespace) -> int:
             switch_warning = workflow_switch_service.reset_for_workflow(paths, next_workflow, args.is_dry_run)
             if switch_warning:
                 args.logger.warning(switch_warning)
+        # A PDF run given no mode takes the settings' before it reads its PDF; one already read keeps how it was read
+        pdf_mode = getattr(args, "pdf_mode", "") or _read_default_pdf_mode(paths, video, input_range)
+        # A Word file has no pages to show as pictures; a deck's slides are read as pictures alone. Both are refused
+        # before the run record is written, as every refusal is (DEFECTS 756)
+        if office_source_service.is_office(video) and pdf_mode == output_contract.PDF_MODE_PAGES:
+            raise BadTarget(f"{video.name} is a Word or OpenDocument file: it is read as text (--pdf-mode text-only or "
+                            f"markdown-conversion), never as pages")
+        if slides_source_service.is_slides(video) and pdf_mode not in ("", output_contract.PDF_MODE_PAGES):
+            raise BadTarget(f"{video.name} is a slide deck: its slides are read as pictures (--pdf-mode "
+                            f"pages-as-images), never as text")
         store = _open_run(paths, args.is_resuming, args.is_dry_run, args.logger)
     except (BadTarget, ModelUnavailable, MissingModelCapability, EngineUnavailable, FileNotFoundError,
             RuntimeError) as exc:
@@ -1100,19 +1119,6 @@ def cmd_run(args: argparse.Namespace) -> int:
 
         return 2
 
-    # A PDF run given no mode takes the settings' before it reads its PDF; one already read keeps how it was read
-    pdf_mode = getattr(args, "pdf_mode", "") or _read_default_pdf_mode(paths, video, input_range)
-    # A Word file has no pages to show as pictures; a deck's slides are read as pictures alone
-    if office_source_service.is_office(video) and pdf_mode == output_contract.PDF_MODE_PAGES:
-        args.logger.error(f"{video.name} is a Word or OpenDocument file: it is read as text (--pdf-mode text-only or "
-                          f"markdown-conversion), never as pages")
-
-        return 2
-    if slides_source_service.is_slides(video) and pdf_mode not in ("", output_contract.PDF_MODE_PAGES):
-        args.logger.error(f"{video.name} is a slide deck: its slides are read as pictures (--pdf-mode "
-                          f"pages-as-images), never as text")
-
-        return 2
     # STEP 2 here, then steps 3 to 6 in `_run_selected_phases`. An error nothing caught ends it recorded failed: a
     # record left "running" by a dead process reads as a live run on the page
     try:
